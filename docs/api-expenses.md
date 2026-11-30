@@ -2,7 +2,7 @@
 
 Public API to create and delete expenses without a browser session.
 
-- **Base URL**: `https://trytrack.underlabs.dev`
+- **Base URL**: `https://trytrack.yefri.workers.dev`
 - **Path**: `/api/v1/expenses`
 - **Auth**: shared key in the `EXPENSES_API_KEY` Worker secret
 - **Key file (local)**: `secrets/expenses-api-key.txt`
@@ -46,7 +46,7 @@ Creates one expense.
 ### Example
 
 ```bash
-curl -X POST https://trytrack.underlabs.dev/api/v1/expenses \
+curl -X POST https://trytrack.yefri.workers.dev/api/v1/expenses \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer $KEY" \
   -d '{
@@ -151,15 +151,15 @@ from the review list.
 
 ```bash
 # Delete one
-curl -X DELETE "https://trytrack.underlabs.dev/api/v1/expenses?id=abc123" \
+curl -X DELETE "https://trytrack.yefri.workers.dev/api/v1/expenses?id=abc123" \
   -H "Authorization: Bearer $KEY"
 
 # Delete a whole day
-curl -X DELETE "https://trytrack.underlabs.dev/api/v1/expenses?email=you@example.com&spentAt=2026-09-22" \
+curl -X DELETE "https://trytrack.yefri.workers.dev/api/v1/expenses?email=you@example.com&spentAt=2026-09-22" \
   -H "Authorization: Bearer $KEY"
 
 # Delete a category
-curl -X DELETE "https://trytrack.underlabs.dev/api/v1/expenses?email=you@example.com&category=Other" \
+curl -X DELETE "https://trytrack.yefri.workers.dev/api/v1/expenses?email=you@example.com&category=Other" \
   -H "Authorization: Bearer $KEY"
 ```
 

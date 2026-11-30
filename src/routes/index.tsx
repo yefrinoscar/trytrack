@@ -15,7 +15,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
 const APP_NAME = 'Trytracker'
-const APP_URL = 'https://trytrack.underlabs.dev'
+const APP_URL = 'https://trytrack.yefri.workers.dev'
 
 export const Route = createFileRoute('/')({
   head: () => ({

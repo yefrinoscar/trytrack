@@ -21,9 +21,10 @@ function getEnvString(env: CloudflareEnv, name: string) {
 
 function createScheduledGmailRequest(path: string, env: CloudflareEnv) {
   const origin =
+    getEnvString(env, 'SITE_URL') ??
     getEnvString(env, 'PUBLIC_APP_URL') ??
     getEnvString(env, 'APP_URL') ??
-    'https://trytrack.underlabs.dev'
+    'https://trytrack.yefri.workers.dev'
   const secret = getEnvString(env, 'GMAIL_SYNC_SECRET')
   const headers = new Headers()
 
