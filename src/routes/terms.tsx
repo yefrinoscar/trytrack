@@ -3,7 +3,7 @@ import { LegalPage, LegalSection } from '@/features/legal/legal-layout'
 
 const LAST_UPDATED = 'September 20, 2026'
 const CONTACT_EMAIL = 'yefrioscar9814@gmail.com'
-const APP_URL = 'https://trytrack.underlabs.dev'
+const APP_URL = 'https://trytrack.yefri.workers.dev'
 
 export const Route = createFileRoute('/terms')({
   head: () => ({

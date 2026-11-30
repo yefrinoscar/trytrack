@@ -55,13 +55,13 @@ vp run db:migrate:remote  # apply to production D1
 
 Set these on the Worker (`wrangler secret put NAME`) and locally in `.env.local`:
 
-| Variable                              | Required | Notes                                             |
-| ------------------------------------- | -------- | ------------------------------------------------- |
-| `BETTER_AUTH_SECRET`                  | yes      | 32+ random chars (`openssl rand -base64 32`)      |
-| `SITE_URL`                            | yes      | Public URL, e.g. `https://trytrack.underlabs.dev` |
-| `TRUSTED_ORIGINS`                     | no       | Comma-separated extra allowed origins             |
-| `RESEND_API_KEY`, `RESEND_FROM_EMAIL` | no       | Password reset emails                             |
-| `GMAIL_*`, `OWNER_EMAIL`              | no       | Gmail expense import                              |
+| Variable                              | Required | Notes                                                 |
+| ------------------------------------- | -------- | ----------------------------------------------------- |
+| `BETTER_AUTH_SECRET`                  | yes      | 32+ random chars (`openssl rand -base64 32`)          |
+| `SITE_URL`                            | yes      | Public URL, e.g. `https://trytrack.yefri.workers.dev` |
+| `TRUSTED_ORIGINS`                     | no       | Comma-separated extra allowed origins                 |
+| `RESEND_API_KEY`, `RESEND_FROM_EMAIL` | no       | Password reset emails                                 |
+| `GMAIL_*`, `OWNER_EMAIL`              | no       | Gmail expense import                                  |
 
 The D1 binding is declared once in `vite.config.ts` under
 `nitro({ cloudflare: { wrangler: { d1_databases: [...] } } })` as `DB`.

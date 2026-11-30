@@ -53,7 +53,7 @@ Set the Worker secrets before deploying:
 
 ```bash
 npx wrangler secret put BETTER_AUTH_SECRET
-npx wrangler secret put SITE_URL           # e.g. https://trytrack.underlabs.dev
+npx wrangler secret put SITE_URL           # e.g. https://trytrack.yefri.workers.dev
 ```
 
 The D1 binding (`DB`) is declared in `vite.config.ts` and generated into
