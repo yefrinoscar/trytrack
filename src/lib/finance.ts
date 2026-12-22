@@ -6,6 +6,7 @@ import type { ApiClient } from './api-client'
 import type { Doc, Id } from './db-types'
 import {
   addExpense,
+  mergeLocalCollections,
   findRecurringPaymentCheck,
   patchRecurringPayment,
   putRecurringPayment,
@@ -360,6 +361,10 @@ const OPTIMISTIC_MUTATION_KEY = ['finance-dashboard', 'optimistic'] as const
 const CREATE_ITEM_MUTATION_KEY = [
   ...OPTIMISTIC_MUTATION_KEY,
   'create-item',
+] as const
+const REMOVE_ITEM_MUTATION_KEY = [
+  ...OPTIMISTIC_MUTATION_KEY,
+  'remove-item',
 ] as const
 const RECURRING_MUTATION_KEY = [
   ...OPTIMISTIC_MUTATION_KEY,
@@ -1088,7 +1093,7 @@ function toExpenseFromEmailImport(
 export async function fetchDashboardData(
   apiClient: ApiClient = createApiClient(),
 ): Promise<DashboardData> {
-  const localData = await readDashboardData()
+  let localData = await readDashboardData()
 
   // One round trip for the whole page. This used to be seven sequential
   // calls, which cost seconds of waiting on every load.
@@ -1106,21 +1111,28 @@ export async function fetchDashboardData(
   const emailExpenseImports = payload.emailExpenseImports as any[]
   const installmentOverview = payload.installmentOverview as any[]
 
-  // Migration path for a browser that still holds rows locally. Runs once
-  // at most, and only when there is something the database does not have.
-  if (!debtRows.length && localData.debts.length) {
-    await Promise.all(
-      localData.debts.map((debt) =>
-        apiClient.mutation(api.debts.create, {
-          userId: user._id,
-          ...toDebtMutationValue(debt),
-        }),
-      ),
-    )
+  // Migration path for a browser that still holds rows locally. The local copy
+  // is cleared afterwards: an empty database also means "the user deleted every
+  // debt", and those must not come back. Demo rows are never migrated.
+  const localDebts = localData.debts.filter((debt) => !seedDebtIds.has(debt.id))
 
-    debtRows = await apiClient.query(api.debts.listByUser, {
-      userId: user._id,
-    })
+  if (localDebts.length) {
+    if (!debtRows.length) {
+      await Promise.all(
+        localDebts.map((debt) =>
+          apiClient.mutation(api.debts.create, {
+            userId: user._id,
+            ...toDebtMutationValue(debt),
+          }),
+        ),
+      )
+
+      debtRows = await apiClient.query(api.debts.listByUser, {
+        userId: user._id,
+      })
+    }
+
+    localData = await writeDashboardData({ ...localData, debts: [] })
   }
 
   if (localData.expenses.length) {
@@ -1151,7 +1163,7 @@ export async function fetchDashboardData(
       })
     }
 
-    await writeDashboardData({ ...localData, expenses: [] })
+    localData = await writeDashboardData({ ...localData, expenses: [] })
   }
 
   // Demo rows that ship in seedData are never migrated.
@@ -1191,7 +1203,10 @@ export async function fetchDashboardData(
       })
     }
 
-    await writeDashboardData({ ...localData, recurringPayments: [] })
+    localData = await writeDashboardData({
+      ...localData,
+      recurringPayments: [],
+    })
   }
 
   const installmentOverviewByDebtId = new Map(
@@ -1293,6 +1308,14 @@ export function useFinanceActions() {
   const syncCache = (next: DashboardData) => {
     queryClient.setQueryData(DASHBOARD_QUERY_KEY, next)
   }
+  /** Local data has no real debts or expenses, so it must not replace them. */
+  const syncLocalCollections = (local: DashboardData) => {
+    const current = queryClient.getQueryData<DashboardData>(DASHBOARD_QUERY_KEY)
+
+    if (current) {
+      syncCache(mergeLocalCollections(current, local))
+    }
+  }
   /**
    * Refetches once the last optimistic mutation settles. An earlier refetch
    * would return without the pending ones and make their rows flicker.
@@ -1338,15 +1361,18 @@ export function useFinanceActions() {
     const cached =
       queryClient.getQueryData<DashboardData>(DASHBOARD_QUERY_KEY) ?? null
     const current = cached ?? (await readDashboardData())
-    const next = updater(current)
-
-    return writeDashboardData({
-      ...next,
+    const updated = updater(current)
+    const next = {
+      ...updated,
       settings: {
-        ...next.settings,
+        ...updated.settings,
         lastUpdated: new Date().toISOString(),
       },
-    })
+    }
+
+    // Debts live in the database; a local copy would bring deleted ones back.
+    await writeDashboardData({ ...next, debts: [] })
+    return next
   }
 
   const createItemMutation = useMutation({
@@ -1479,7 +1505,7 @@ export function useFinanceActions() {
     },
     onSuccess: (next) => {
       if (next) {
-        syncCache(next)
+        syncLocalCollections(next)
       }
     },
     // Every kind, since a refetch skipped by another mutation may depend on it.
@@ -1487,6 +1513,7 @@ export function useFinanceActions() {
   })
 
   const removeItemMutation = useMutation({
+    mutationKey: REMOVE_ITEM_MUTATION_KEY,
     mutationFn: async ({
       kind,
       id,
@@ -1528,35 +1555,40 @@ export function useFinanceActions() {
         return {}
       }
 
+      if (kind === 'expenses') {
+        const expense = previousDashboard.expenses.find(
+          (item) => item.id === id,
+        )
+        syncCache(removeExpense(previousDashboard, id))
+
+        return expense
+          ? { rollback: (current) => addExpense(current, expense) }
+          : {}
+      }
+
+      const debt = previousDashboard.debts.find((item) => item.id === id)
       syncCache({
         ...previousDashboard,
-        debts:
-          kind === 'debts'
-            ? previousDashboard.debts.filter((debt) => debt.id !== id)
-            : previousDashboard.debts,
-        expenses:
-          kind === 'expenses'
-            ? previousDashboard.expenses.filter((expense) => expense.id !== id)
-            : previousDashboard.expenses,
+        debts: previousDashboard.debts.filter((item) => item.id !== id),
       })
 
-      return { previousDashboard }
+      return debt
+        ? {
+            rollback: (current) => ({
+              ...current,
+              debts: sortDebtsByDueDate([...current.debts, debt]),
+            }),
+          }
+        : {}
     },
-    onError: (_error, _input, context) => {
-      if (context?.previousDashboard) {
-        syncCache(context.previousDashboard)
-      }
-    },
-    onSuccess: (next, { kind }) => {
-      if (kind === 'debts' || kind === 'expenses') {
-        void queryClient.invalidateQueries({ queryKey: DASHBOARD_QUERY_KEY })
-        return
-      }
-
+    onError: (_error, _input, context) => applyRollback(context),
+    onSuccess: (next) => {
       if (next) {
-        syncCache(next)
+        syncLocalCollections(next)
       }
     },
+    // Waits for the other deletions, or their rows would reappear.
+    onSettled: invalidateDashboardWhenIdle,
   })
 
   const confirmEmailExpenseImportMutation = useMutation({
@@ -2331,7 +2363,7 @@ export function useFinanceActions() {
         })(),
       }))
     },
-    onSuccess: syncCache,
+    onSuccess: syncLocalCollections,
   })
 
   const resetDemoDataMutation = useMutation({
