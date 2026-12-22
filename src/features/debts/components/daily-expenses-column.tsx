@@ -14,11 +14,14 @@ import { parseMoney } from '@/features/finance/shared'
 import { formatCurrency } from '@/lib/finance'
 import type { EmailExpenseImport, Expense } from '@/lib/finance'
 import { categoryColorVar } from '@/lib/category-colors'
+import { sumByCurrency } from '@/lib/month-calendar'
 import { cn } from '@/lib/utils'
+import { ColumnGroupHeading, ColumnHeader } from './column-header'
 
 interface DailyExpensesColumnProps {
   expenses: Expense[]
   emailExpenseImports: EmailExpenseImport[]
+  usdPenRate: number
   defaultCurrency: string
   actions: FinanceActions
 }
@@ -61,6 +64,11 @@ function compareEmailImportsByMostRecent(
 }
 
 const EMAIL_REVIEW_PAGE_SIZE = 12
+
+const EXPENSE_TABS = [
+  { key: 'expenses', label: 'List' },
+  { key: 'charts', label: 'Charts' },
+] as const
 
 const EMAIL_EXPENSE_CATEGORIES = [
   'Food',
@@ -406,7 +414,7 @@ function ExpenseCategoryChart({ expenses }: { expenses: Expense[] }) {
 
   if (!rows.length) {
     return (
-      <div className="border-border mt-3 border-t pt-4">
+      <div className="column-inset border-border border-t pt-4 pb-5">
         <p className="text-xs font-medium text-foreground-faint">By category</p>
         <p className="mt-2 text-sm text-muted-foreground">
           No categorized spending this month.
@@ -416,7 +424,7 @@ function ExpenseCategoryChart({ expenses }: { expenses: Expense[] }) {
   }
 
   return (
-    <div className="border-border mt-3 border-t pt-4">
+    <div className="column-inset border-border border-t pt-4 pb-5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-xs font-medium text-foreground-faint">
@@ -572,7 +580,7 @@ function DailySpendChart({ expenses }: { expenses: Expense[] }) {
 
   if (!total) {
     return (
-      <div className="border-border mt-3 border-t pt-4">
+      <div className="column-inset border-border border-t pt-4 pb-5">
         <p className="text-xs font-medium text-foreground-faint">By day</p>
         <p className="mt-2 text-sm text-muted-foreground">
           No daily spending this month.
@@ -582,7 +590,7 @@ function DailySpendChart({ expenses }: { expenses: Expense[] }) {
   }
 
   return (
-    <div className="border-border mt-3 border-t pt-4">
+    <div className="column-inset border-border border-t pt-4 pb-5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-xs font-medium text-foreground-faint">By day</p>
@@ -711,6 +719,7 @@ function DetailRow({
 export function DailyExpensesColumn({
   expenses,
   emailExpenseImports: allEmailImports,
+  usdPenRate,
   defaultCurrency,
   actions,
 }: DailyExpensesColumnProps) {
@@ -738,6 +747,18 @@ export function DailyExpensesColumn({
             timeValue(right.createdAt) - timeValue(left.createdAt),
         ),
     [expenses],
+  )
+  const thisMonth = useMemo(
+    () =>
+      sumByCurrency(
+        expenses
+          .filter((expense) => expense.spentAt.startsWith(today.slice(0, 7)))
+          .map((expense) => ({
+            amount: expense.amount,
+            currency: expense.currency.toUpperCase(),
+          })),
+      ),
+    [expenses, today],
   )
   const sortedEmailExpenseImports = useMemo(
     () => emailExpenseImports.slice().sort(compareEmailImportsByMostRecent),
@@ -789,45 +810,44 @@ export function DailyExpensesColumn({
   }
 
   return (
-    <div className="w-full">
-      <div className="flex items-start justify-between gap-3 pb-3">
-        <h2 className="text-xl font-medium tracking-tight">Expenses</h2>
-        <div className="border-border flex rounded-sm border p-0.5">
-          <button
-            type="button"
-            className={cn(
-              'touch-tall h-7 rounded-[5px] px-3 text-sm font-medium transition-colors',
-              tab === 'expenses'
-                ? 'bg-hover text-foreground'
-                : 'text-muted-foreground hover:text-foreground',
-            )}
-            onClick={() => setTab('expenses')}
-          >
-            List
-          </button>
-          <button
-            type="button"
-            className={cn(
-              'touch-tall h-7 rounded-[5px] px-3 text-sm font-medium transition-colors',
-              tab === 'charts'
-                ? 'bg-hover text-foreground'
-                : 'text-muted-foreground hover:text-foreground',
-            )}
-            onClick={() => setTab('charts')}
-          >
-            Charts
-          </button>
+    <>
+      <ColumnHeader
+        defaultCurrency={defaultCurrency}
+        period="this month"
+        title="Expenses"
+        totals={thisMonth}
+        usdPenRate={usdPenRate}
+      >
+        <div className="touch-tall border-border-strong flex h-8 shrink-0 rounded-sm border p-0.5">
+          {EXPENSE_TABS.map(({ key, label }) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={tab === key}
+              // The ::after reaches the frame, so the whole height is tappable.
+              className={cn(
+                'relative rounded-[5px] px-3 text-sm font-medium transition-colors after:absolute after:inset-x-0 after:-inset-y-[3px]',
+                tab === key
+                  ? 'bg-hover text-foreground'
+                  : 'text-muted-foreground hover:text-foreground',
+              )}
+              onClick={() => setTab(key)}
+            >
+              {label}
+            </button>
+          ))}
         </div>
-      </div>
+      </ColumnHeader>
 
       {tab === 'charts' ? (
-        <>
+        <div key="charts" className="column-list">
           <ExpenseCategoryChart expenses={expenses} />
           <DailySpendChart expenses={expenses} />
-        </>
+        </div>
       ) : (
-        <>
-          <div className="border-border-strong focus-within:border-foreground rounded-md border px-3 py-2">
+        <div className="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
+          {/* Border plus padding add up to the inset of the rows. */}
+          <div className="border-border-strong focus-within:border-foreground rounded-sm border px-[calc(var(--column-inset)-1px)] py-2">
             <div className="flex items-center gap-2">
               <input
                 type="text"
@@ -877,119 +897,173 @@ export function DailyExpensesColumn({
             ) : null}
           </div>
 
-          {emailExpenseImports.length ? (
-            <div className="mt-4">
-              <div className="flex min-h-8 items-center justify-between gap-3 pb-2">
-                <div>
-                  <p className="text-xs text-muted-foreground">
-                    {emailExpenseImports.length} from your email to confirm
-                  </p>
-                </div>
-                {emailReviewPageCount > 1 ? (
-                  <div className="flex items-center rounded-lg bg-muted p-1">
-                    <Button
+          <div key="list" className="column-list mt-3">
+            {emailExpenseImports.length ? (
+              <div className="mb-4">
+                <ColumnGroupHeading
+                  title={`${emailExpenseImports.length} from your email to confirm`}
+                >
+                  {emailReviewPageCount > 1 ? (
+                    <div className="column-row-icon flex shrink-0 items-center">
+                      <Button
+                        type="button"
+                        size="icon-xs"
+                        variant="ghost"
+                        className="tap-target"
+                        aria-label="Previous emails"
+                        disabled={currentEmailReviewPage === 0}
+                        onClick={() => {
+                          setEmailReviewPage((page) => Math.max(0, page - 1))
+                        }}
+                      >
+                        <ChevronLeft className="h-3.5 w-3.5" />
+                      </Button>
+                      <span className="min-w-12 px-1 text-center font-mono text-xs font-semibold text-foreground">
+                        {currentEmailReviewPage + 1}/{emailReviewPageCount}
+                      </span>
+                      <Button
+                        type="button"
+                        size="icon-xs"
+                        variant="ghost"
+                        className="tap-target"
+                        aria-label="Next emails"
+                        disabled={
+                          currentEmailReviewPage >= emailReviewPageCount - 1
+                        }
+                        onClick={() => {
+                          setEmailReviewPage((page) =>
+                            Math.min(emailReviewPageCount - 1, page + 1),
+                          )
+                        }}
+                      >
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  ) : null}
+                </ColumnGroupHeading>
+
+                {visibleEmailExpenseImports.map((item) => (
+                  <div
+                    key={item.id}
+                    className="column-row flex items-center gap-1"
+                  >
+                    <button
                       type="button"
-                      size="icon-xs"
-                      variant="ghost"
-                      disabled={currentEmailReviewPage === 0}
+                      // Fills the row up to the edges of its highlight.
+                      className="focus-visible:outline-foreground -my-3 -ml-(--column-inset) min-w-0 flex-1 rounded-sm py-3 pr-1 pl-(--column-inset) text-left focus-visible:outline-2 focus-visible:-outline-offset-2"
                       onClick={() => {
-                        setEmailReviewPage((page) => Math.max(0, page - 1))
-                      }}
-                    >
-                      <ChevronLeft className="h-3.5 w-3.5" />
-                    </Button>
-                    <span className="min-w-12 px-1 text-center font-mono text-xs font-semibold text-foreground">
-                      {currentEmailReviewPage + 1}/{emailReviewPageCount}
-                    </span>
-                    <Button
-                      type="button"
-                      size="icon-xs"
-                      variant="ghost"
-                      disabled={
-                        currentEmailReviewPage >= emailReviewPageCount - 1
-                      }
-                      onClick={() => {
-                        setEmailReviewPage((page) =>
-                          Math.min(emailReviewPageCount - 1, page + 1),
+                        setSelectedEmailImport(item)
+                        setEmailImportCategory(
+                          item.category?.trim() ||
+                            suggestEmailExpenseCategory(item),
                         )
                       }}
                     >
-                      <ChevronRight className="h-3.5 w-3.5" />
+                      <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1">
+                        <div className="min-w-0 self-start">
+                          <div className="flex min-w-0 items-center gap-2">
+                            {isMissingCategory(item) ? (
+                              <span
+                                className="h-2 w-2 shrink-0 rounded-full bg-emerald-400"
+                                title="Needs category"
+                              />
+                            ) : null}
+                            <p className="column-row-title">
+                              {item.merchant ?? item.subject ?? 'Email expense'}
+                            </p>
+                          </div>
+                        </div>
+                        <p className="column-row-amount text-right">
+                          {typeof item.amount === 'number'
+                            ? formatCurrency(
+                                item.amount,
+                                item.currency ?? defaultCurrency,
+                              )
+                            : '--'}
+                        </p>
+                        <div className="flex min-w-0">
+                          <EmailSourceTag source={item.source} />
+                        </div>
+                        <p className="column-row-meta self-center text-right">
+                          {formatEmailImportDate(item.spentAt)}
+                        </p>
+                      </div>
+                    </button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="touch-tall h-7 px-2.5 text-xs"
+                      aria-label={`Confirm ${item.merchant ?? 'email expense'}`}
+                      disabled={
+                        actions.isWorking || !item.amount || !item.spentAt
+                      }
+                      onClick={() => {
+                        void actions.confirmEmailExpenseImport({
+                          id: item.id,
+                          category:
+                            item.category?.trim() ||
+                            suggestEmailExpenseCategory(item),
+                        })
+                      }}
+                    >
+                      Confirm
                     </Button>
                   </div>
-                ) : null}
+                ))}
               </div>
+            ) : null}
 
-              {visibleEmailExpenseImports.map((item) => (
-                <div
-                  key={item.id}
-                  className="border-border flex items-center gap-2 border-t"
-                >
-                  <button
-                    type="button"
-                    className="hover:bg-hover min-w-0 flex-1 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    onClick={() => {
-                      setSelectedEmailImport(item)
-                      setEmailImportCategory(
-                        item.category?.trim() ||
-                          suggestEmailExpenseCategory(item),
-                      )
-                    }}
+            {allExpenseEntries.length ? (
+              <div className="column-rows">
+                {allExpenseEntries.map((expense) => (
+                  <div
+                    key={expense.id}
+                    className="column-row flex items-center justify-between gap-3"
                   >
-                    <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-2">
-                      <div className="min-w-0 self-start">
-                        <div className="flex min-w-0 items-center gap-2">
-                          {isMissingCategory(item) ? (
-                            <span
-                              className="h-2 w-2 shrink-0 rounded-full bg-emerald-400"
-                              title="Needs category"
-                            />
-                          ) : null}
-                          <p className="truncate text-sm font-semibold text-foreground">
-                            {item.merchant ?? item.subject ?? 'Email expense'}
-                          </p>
-                        </div>
+                    <div className="min-w-0">
+                      <p className="column-row-title">{expense.description}</p>
+                      <div className="column-row-meta flex min-w-0 items-center gap-2">
+                        <span
+                          className="category-tag shrink-0"
+                          style={
+                            {
+                              '--cat-color': `var(${categoryColorVar(expense.category)})`,
+                            } as React.CSSProperties
+                          }
+                        >
+                          {expense.category}
+                        </span>
+                        <span className="truncate">{expense.spentAt}</span>
                       </div>
-                      <p className="min-w-[4.75rem] whitespace-nowrap text-right font-mono text-sm font-semibold text-foreground">
-                        {typeof item.amount === 'number'
-                          ? formatCurrency(
-                              item.amount,
-                              item.currency ?? defaultCurrency,
-                            )
-                          : '--'}
-                      </p>
-                      <div className="min-w-0 self-end">
-                        <EmailSourceTag source={item.source} />
-                      </div>
-                      <p className="self-end whitespace-nowrap text-right text-xs text-muted-foreground">
-                        {formatEmailImportDate(item.spentAt)}
-                      </p>
                     </div>
-                  </button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="touch-tall h-7 px-2.5 text-xs"
-                    aria-label={`Confirm ${item.merchant ?? 'email expense'}`}
-                    disabled={
-                      actions.isWorking || !item.amount || !item.spentAt
-                    }
-                    onClick={() => {
-                      void actions.confirmEmailExpenseImport({
-                        id: item.id,
-                        category:
-                          item.category?.trim() ||
-                          suggestEmailExpenseCategory(item),
-                      })
-                    }}
-                  >
-                    Confirm
-                  </Button>
-                </div>
-              ))}
-            </div>
-          ) : null}
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <span className="column-row-amount">
+                        {formatCurrency(expense.amount, expense.currency)}
+                      </span>
+                      <Button
+                        type="button"
+                        size="icon-xs"
+                        variant="ghost"
+                        className="tap-target column-row-icon"
+                        aria-label={`Delete ${expense.description}`}
+                        onClick={() => {
+                          void actions.removeItem({
+                            kind: 'expenses',
+                            id: expense.id,
+                          })
+                        }}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="column-empty">No expenses yet.</p>
+            )}
+          </div>
 
           <Dialog
             open={Boolean(selectedEmailImport)}
@@ -1123,64 +1197,8 @@ export function DailyExpensesColumn({
               ) : null}
             </DialogContent>
           </Dialog>
-
-          <div className="border-border mt-4 border-b">
-            {allExpenseEntries.length ? (
-              allExpenseEntries.map((expense) => (
-                <div
-                  key={expense.id}
-                  className="border-border flex items-center justify-between gap-3 border-t py-3"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-foreground">
-                      {expense.description}
-                    </p>
-                    <div className="mt-1.5 flex min-w-0 items-center gap-2">
-                      <span
-                        className="category-tag shrink-0"
-                        style={
-                          {
-                            '--cat-color': `var(${categoryColorVar(expense.category)})`,
-                          } as React.CSSProperties
-                        }
-                      >
-                        {expense.category}
-                      </span>
-                      <span className="truncate text-xs text-muted-foreground">
-                        {expense.spentAt}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <span className="whitespace-nowrap font-mono text-sm text-foreground">
-                      {formatCurrency(expense.amount, expense.currency)}
-                    </span>
-                    <Button
-                      type="button"
-                      size="icon-xs"
-                      variant="ghost"
-                      className="tap-target"
-                      aria-label={`Delete ${expense.description}`}
-                      onClick={() => {
-                        void actions.removeItem({
-                          kind: 'expenses',
-                          id: expense.id,
-                        })
-                      }}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
-                </div>
-              ))
-            ) : (
-              <p className="border-border text-muted-foreground border-t py-4 text-sm">
-                No expenses yet.
-              </p>
-            )}
-          </div>
-        </>
+        </div>
       )}
-    </div>
+    </>
   )
 }

@@ -160,7 +160,11 @@ function RootDocument({ children }: { children: React.ReactNode }) {
               {children}
             </div>
           ) : (
-            <div className="mx-auto flex min-h-screen w-full max-w-[1320px] flex-col lg:px-4">
+            // A page that renders `data-fill-viewport` gets a fixed height on
+            // desktop and scrolls inside itself. The min heights bring page
+            // scroll back on windows too short for that to be usable, and the clip
+            // keeps the route animation from flashing a page scrollbar.
+            <div className="mx-auto flex min-h-screen w-full max-w-[1320px] flex-col lg:px-4 lg:has-data-fill-viewport:h-dvh lg:has-data-fill-viewport:overflow-y-clip lg:has-data-fill-viewport:min-h-[45rem] xl:has-data-fill-viewport:min-h-[34rem]">
               <div className="relative flex min-h-0 flex-1 flex-col">
                 <Header
                   isCollapsed={isSidebarCollapsed}

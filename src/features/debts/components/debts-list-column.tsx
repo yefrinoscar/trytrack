@@ -12,7 +12,7 @@ import type { Debt } from '@/lib/finance'
 import { sumByCurrency } from '@/lib/month-calendar'
 import { useDebtsListColumn } from '../hooks/use-debts-list-column'
 import { debtToDraft } from '../utils/debt-draft'
-import { ColumnHeader } from './column-header'
+import { ColumnHeader, ColumnHeaderButton } from './column-header'
 import { DebtEditor } from './debt-editor'
 import { DebtInstallmentPanel } from './debt-installment-panel'
 import { DebtListItem } from './debt-list-item'
@@ -71,29 +71,35 @@ export function DebtsListColumn({
   )
 
   return (
-    <div className="w-full">
+    <>
       <ColumnHeader
-        actionLabel="Add debt"
-        perMonth={perMonth}
+        defaultCurrency={defaultCurrency}
+        period="per month"
         title="Debts"
+        totals={perMonth}
         usdPenRate={usdPenRate}
-        onAction={openCreateDebtForm}
-      />
+      >
+        <ColumnHeaderButton onClick={openCreateDebtForm}>
+          Add debt
+        </ColumnHeaderButton>
+      </ColumnHeader>
 
       {debtScope.length ? (
-        <div className="border-border border-b">
-          {debtScope.map((debt) => (
-            <DebtListItem
-              key={debt.id}
-              debt={debt}
-              onOpenEdit={openEditDebtForm}
-              onPayNext={payNextInstallment}
-              onRemove={removeDebt}
-            />
-          ))}
+        <div className="column-list">
+          <div className="column-rows">
+            {debtScope.map((debt) => (
+              <DebtListItem
+                key={debt.id}
+                debt={debt}
+                onOpenEdit={openEditDebtForm}
+                onPayNext={payNextInstallment}
+                onRemove={removeDebt}
+              />
+            ))}
+          </div>
         </div>
       ) : (
-        <p className="border-border text-muted-foreground border-t py-4 text-sm">
+        <p className="column-empty">
           No debts yet. Add one to see its installments in your month.
         </p>
       )}
@@ -157,6 +163,6 @@ export function DebtsListColumn({
           />
         </DialogContent>
       </Dialog>
-    </div>
+    </>
   )
 }

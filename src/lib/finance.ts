@@ -4,6 +4,17 @@ import { api } from './api-paths'
 import { createApiClient, useApi } from './api-client'
 import type { ApiClient } from './api-client'
 import type { Doc, Id } from './db-types'
+import {
+  addExpense,
+  findRecurringPaymentCheck,
+  patchRecurringPayment,
+  putRecurringPayment,
+  putRecurringPaymentCheck,
+  removeExpense,
+  removeRecurringPayment,
+  replaceRecurringPaymentId,
+  toggleRecurringPaymentCheck,
+} from './optimistic-dashboard'
 
 export type DebtType = 'Credit card' | 'Loan' | 'Mortgage' | 'Other'
 export type DebtPaymentMode = 'installments' | 'revolving'
@@ -342,6 +353,18 @@ export interface UpdateRecurringPaymentInput {
 
 const STORAGE_KEY = 'spends.sh:dashboard:v1'
 export const DASHBOARD_QUERY_KEY = ['finance-dashboard'] as const
+/** Prefix of the mutations that share one refetch once all have settled. */
+const OPTIMISTIC_MUTATION_KEY = ['finance-dashboard', 'optimistic'] as const
+const CREATE_ITEM_MUTATION_KEY = [
+  ...OPTIMISTIC_MUTATION_KEY,
+  'create-item',
+] as const
+const RECURRING_MUTATION_KEY = [
+  ...OPTIMISTIC_MUTATION_KEY,
+  'recurring-payments',
+] as const
+/** Sends recurring payment changes to the server one by one, in click order. */
+const RECURRING_MUTATION_SCOPE = { id: 'recurring-payments' }
 
 function roundMoney(value: number) {
   return Math.round(value * 100) / 100
@@ -568,6 +591,8 @@ function sortDebtsByDueDate(debts: Debt[]) {
 
 type FinanceDashboardMutationContext = {
   previousDashboard?: DashboardData
+  /** Undoes only this mutation's record, on top of the latest cache. */
+  rollback?: (current: DashboardData) => DashboardData
 }
 
 async function replaceDebtRows(
@@ -1266,6 +1291,45 @@ export function useFinanceActions() {
   const syncCache = (next: DashboardData) => {
     queryClient.setQueryData(DASHBOARD_QUERY_KEY, next)
   }
+  /**
+   * Refetches once the last optimistic mutation settles. An earlier refetch
+   * would return without the pending ones and make their rows flicker.
+   */
+  const invalidateDashboardWhenIdle = () => {
+    // The mutation that is settling still counts as pending.
+    if (queryClient.isMutating({ mutationKey: OPTIMISTIC_MUTATION_KEY }) <= 1) {
+      void queryClient.invalidateQueries({ queryKey: DASHBOARD_QUERY_KEY })
+    }
+  }
+  const applyRollback = (
+    context: FinanceDashboardMutationContext | undefined,
+  ) => {
+    const current = queryClient.getQueryData<DashboardData>(DASHBOARD_QUERY_KEY)
+
+    if (current && context?.rollback) {
+      syncCache(context.rollback(current))
+    }
+  }
+  /**
+   * Recurring mutations run in order, so any other pending one for the same
+   * payment is newer. Its state wins, and the final refetch reconciles.
+   */
+  const rollbackRecurringPayment = (
+    id: string,
+    context: FinanceDashboardMutationContext | undefined,
+  ) => {
+    const pendingForPayment = queryClient.isMutating({
+      mutationKey: RECURRING_MUTATION_KEY,
+      predicate: ({ state }) => {
+        const variables = state.variables as string | { id?: string }
+        return (typeof variables === 'string' ? variables : variables.id) === id
+      },
+    })
+
+    if (pendingForPayment <= 1) {
+      applyRollback(context)
+    }
+  }
   const updateDashboardDataFromCache = async (
     updater: (current: DashboardData) => DashboardData,
   ) => {
@@ -1284,6 +1348,7 @@ export function useFinanceActions() {
   }
 
   const createItemMutation = useMutation({
+    mutationKey: CREATE_ITEM_MUTATION_KEY,
     mutationFn: async (input: CreateItemInput) => {
       if (input.kind === 'debts') {
         const localData = await readDashboardData()
@@ -1385,9 +1450,27 @@ export function useFinanceActions() {
         })
       }
 
+      if (input.kind === 'expenses') {
+        const createdAt = new Date().toISOString()
+        const id = createId('temp-expense')
+
+        syncCache(
+          addExpense(previousDashboard, {
+            ...input.value,
+            id,
+            createdAt,
+            updatedAt: createdAt,
+          }),
+        )
+
+        return { rollback: (current) => removeExpense(current, id) }
+      }
+
       return { previousDashboard }
     },
     onError: (_error, _input, context) => {
+      applyRollback(context)
+
       if (context?.previousDashboard) {
         syncCache(context.previousDashboard)
       }
@@ -1397,11 +1480,8 @@ export function useFinanceActions() {
         syncCache(next)
       }
     },
-    onSettled: (_data, _error, input) => {
-      if (input.kind === 'debts' || input.kind === 'expenses') {
-        void queryClient.invalidateQueries({ queryKey: DASHBOARD_QUERY_KEY })
-      }
-    },
+    // Every kind, since a refetch skipped by another mutation may depend on it.
+    onSettled: invalidateDashboardWhenIdle,
   })
 
   const removeItemMutation = useMutation({
@@ -2019,6 +2099,8 @@ export function useFinanceActions() {
   })
 
   const createRecurringPaymentMutation = useMutation({
+    mutationKey: RECURRING_MUTATION_KEY,
+    scope: RECURRING_MUTATION_SCOPE,
     mutationFn: async (input: CreateRecurringPaymentInput) => {
       const localData = await readDashboardData()
       const user = await getOrCreateAppUser(
@@ -2026,7 +2108,7 @@ export function useFinanceActions() {
         localData.settings.currency,
       )
 
-      await apiClient.mutation(api.recurringPayments.create, {
+      return apiClient.mutation<string>(api.recurringPayments.create, {
         userId: user._id,
         name: input.name,
         category: input.category,
@@ -2039,15 +2121,54 @@ export function useFinanceActions() {
         ...(input.endDate ? { endDate: input.endDate } : {}),
         status: input.status,
       })
+    },
+    onMutate: async (
+      input,
+    ): Promise<FinanceDashboardMutationContext & { temporaryId?: string }> => {
+      await queryClient.cancelQueries({ queryKey: DASHBOARD_QUERY_KEY })
+      const previousDashboard =
+        queryClient.getQueryData<DashboardData>(DASHBOARD_QUERY_KEY)
 
-      return null
+      if (!previousDashboard) {
+        return {}
+      }
+
+      const createdAt = new Date().toISOString()
+      const temporaryId = createId('temp-recurring')
+
+      syncCache(
+        putRecurringPayment(previousDashboard, {
+          ...input,
+          id: temporaryId,
+          currency:
+            getValidCurrencyCodeOrNull(input.currency) ??
+            previousDashboard.settings.currency,
+          createdAt,
+          updatedAt: createdAt,
+        }),
+      )
+
+      return {
+        temporaryId,
+        rollback: (current) => removeRecurringPayment(current, temporaryId),
+      }
     },
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: DASHBOARD_QUERY_KEY })
+    onError: (_error, _input, context) => applyRollback(context),
+    onSuccess: (id, _input, context) => {
+      const current =
+        queryClient.getQueryData<DashboardData>(DASHBOARD_QUERY_KEY)
+
+      // The row is usable right away, without waiting for the refetch.
+      if (current && context.temporaryId) {
+        syncCache(replaceRecurringPaymentId(current, context.temporaryId, id))
+      }
     },
+    onSettled: invalidateDashboardWhenIdle,
   })
 
   const updateRecurringPaymentMutation = useMutation({
+    mutationKey: RECURRING_MUTATION_KEY,
+    scope: RECURRING_MUTATION_SCOPE,
     mutationFn: async ({ id, value }: UpdateRecurringPaymentInput) => {
       const currencyCode = value.currency
         ? getValidCurrencyCodeOrNull(value.currency)
@@ -2069,22 +2190,71 @@ export function useFinanceActions() {
 
       return null
     },
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: DASHBOARD_QUERY_KEY })
+    onMutate: async ({
+      id,
+      value,
+    }): Promise<FinanceDashboardMutationContext> => {
+      await queryClient.cancelQueries({ queryKey: DASHBOARD_QUERY_KEY })
+      const previousDashboard =
+        queryClient.getQueryData<DashboardData>(DASHBOARD_QUERY_KEY)
+      const previousPayment = previousDashboard?.recurringPayments.find(
+        (payment) => payment.id === id,
+      )
+
+      if (!previousDashboard || !previousPayment) {
+        return {}
+      }
+
+      syncCache(
+        patchRecurringPayment(previousDashboard, id, {
+          ...value,
+          currency: value.currency
+            ? (getValidCurrencyCodeOrNull(value.currency) ?? undefined)
+            : undefined,
+          updatedAt: new Date().toISOString(),
+        }),
+      )
+
+      return {
+        rollback: (current) => putRecurringPayment(current, previousPayment),
+      }
     },
+    onError: (_error, { id }, context) => rollbackRecurringPayment(id, context),
+    onSettled: invalidateDashboardWhenIdle,
   })
 
   const removeRecurringPaymentMutation = useMutation({
+    mutationKey: RECURRING_MUTATION_KEY,
+    scope: RECURRING_MUTATION_SCOPE,
     mutationFn: async (id: string) => {
       await apiClient.mutation(api.recurringPayments.remove, { id })
       return null
     },
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: DASHBOARD_QUERY_KEY })
+    onMutate: async (id): Promise<FinanceDashboardMutationContext> => {
+      await queryClient.cancelQueries({ queryKey: DASHBOARD_QUERY_KEY })
+      const previousDashboard =
+        queryClient.getQueryData<DashboardData>(DASHBOARD_QUERY_KEY)
+      const previousPayment = previousDashboard?.recurringPayments.find(
+        (payment) => payment.id === id,
+      )
+
+      if (!previousDashboard || !previousPayment) {
+        return {}
+      }
+
+      syncCache(removeRecurringPayment(previousDashboard, id))
+
+      return {
+        rollback: (current) => putRecurringPayment(current, previousPayment),
+      }
     },
+    onError: (_error, id, context) => rollbackRecurringPayment(id, context),
+    onSettled: invalidateDashboardWhenIdle,
   })
 
   const setRecurringPaymentCheckMutation = useMutation({
+    mutationKey: RECURRING_MUTATION_KEY,
+    scope: RECURRING_MUTATION_SCOPE,
     mutationFn: async ({
       id,
       month,
@@ -2101,9 +2271,36 @@ export function useFinanceActions() {
       })
       return null
     },
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: DASHBOARD_QUERY_KEY })
+    onMutate: async (input): Promise<FinanceDashboardMutationContext> => {
+      await queryClient.cancelQueries({ queryKey: DASHBOARD_QUERY_KEY })
+      const previousDashboard =
+        queryClient.getQueryData<DashboardData>(DASHBOARD_QUERY_KEY)
+
+      if (!previousDashboard) {
+        return {}
+      }
+
+      const { id, month } = input
+      const previousCheck = findRecurringPaymentCheck(
+        previousDashboard,
+        id,
+        month,
+      )
+
+      syncCache(
+        toggleRecurringPaymentCheck(previousDashboard, input, {
+          checkId: createId('temp-check'),
+          now: new Date(),
+        }),
+      )
+
+      return {
+        rollback: (current) =>
+          putRecurringPaymentCheck(current, id, month, previousCheck),
+      }
     },
+    onError: (_error, { id }, context) => rollbackRecurringPayment(id, context),
+    onSettled: invalidateDashboardWhenIdle,
   })
 
   const updateSettingsMutation = useMutation({
@@ -2183,6 +2380,7 @@ export function useFinanceActions() {
       updateSettings: updateSettingsMutation.mutateAsync,
       resetDemoData: resetDemoDataMutation.mutateAsync,
       clearDashboard: clearDashboardMutation.mutateAsync,
+      // Paid toggles are left out: they are instant and must not disable the UI.
       isWorking:
         createItemMutation.isPending ||
         removeItemMutation.isPending ||
@@ -2196,7 +2394,6 @@ export function useFinanceActions() {
         updateInstallmentAmountMutation.isPending ||
         undoDebtPaymentMutation.isPending ||
         createRecurringPaymentMutation.isPending ||
-        setRecurringPaymentCheckMutation.isPending ||
         updateRecurringPaymentMutation.isPending ||
         removeRecurringPaymentMutation.isPending ||
         updateSettingsMutation.isPending ||
@@ -2232,6 +2429,7 @@ export function useFinanceActions() {
       updateInstallmentAmountMutation.mutateAsync,
       resetDemoDataMutation.isPending,
       resetDemoDataMutation.mutateAsync,
+      setRecurringPaymentCheckMutation.mutateAsync,
       updateDebtMutation.isPending,
       updateDebtMutation.mutateAsync,
       updateRecurringPaymentMutation.isPending,

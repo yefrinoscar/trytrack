@@ -37,11 +37,15 @@ export const DebtListItem = memo(function DebtListItem({
 
   return (
     <div
-      className={`border-border hover:bg-hover focus-visible:outline-foreground cursor-pointer border-t py-3 transition-colors focus-visible:outline-2 ${
+      className={`column-row cursor-pointer ${
         isClosed ? 'opacity-55 hover:opacity-85' : ''
       }`}
       onClick={() => onOpenEdit(debt.id)}
       onKeyDown={(event) => {
+        // Keys pressed on a button or menu inside the row are not for it.
+        if (event.target !== event.currentTarget) {
+          return
+        }
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault()
           onOpenEdit(debt.id)
@@ -62,19 +66,15 @@ export const DebtListItem = memo(function DebtListItem({
           </span>
         </div>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-base font-medium text-foreground">
-            {debt.name}
+          <p className="column-row-title">{debt.name}</p>
+          <p className="column-row-meta">
+            {debt.lender} · {debt.type}
           </p>
-          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-foreground-faint">
-            <span>
-              {debt.lender} · {debt.type}
-            </span>
-          </div>
         </div>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
-              className="tap-target h-6 w-6"
+              className="tap-target column-row-icon h-6 w-6"
               size="icon"
               variant="ghost"
               aria-label={`Actions for ${debt.name}`}
@@ -110,16 +110,16 @@ export const DebtListItem = memo(function DebtListItem({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      <div className="ml-[52px] text-sm">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+      <div className="ml-[52px]">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
           <AnimatedCurrencyValue
-            className="font-mono text-muted-foreground"
+            className="column-row-amount text-muted-foreground"
             currency={debt.currency}
             value={totalDebt}
           />
           <span className="text-border-strong">/</span>
           <AnimatedCurrencyValue
-            className="font-mono text-foreground"
+            className="column-row-amount"
             currency={debt.currency}
             value={debt.balance}
           />
