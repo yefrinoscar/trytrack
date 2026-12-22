@@ -77,11 +77,13 @@ export function useDebtsListColumn({
   }, [])
 
   const removeDebt = useCallback(
-    (debtId: string) => {
-      void actions.removeItem({
-        kind: 'debts',
-        id: debtId,
-      })
+    async (debtId: string) => {
+      setPaymentActionError(null)
+      try {
+        await actions.removeItem({ kind: 'debts', id: debtId })
+      } catch (error) {
+        setPaymentActionError(getErrorMessage(error))
+      }
     },
     [actions],
   )
@@ -256,5 +258,5 @@ function getErrorMessage(error: unknown) {
     return error
   }
 
-  return 'Could not update this payment. Please try again.'
+  return 'Could not update this debt. Please try again.'
 }

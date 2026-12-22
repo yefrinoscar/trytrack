@@ -15,6 +15,20 @@ function sortByDueDay(payments: RecurringPayment[]) {
   return [...payments].sort((left, right) => left.dueDay - right.dueDay)
 }
 
+/** Takes only what lives in the browser; the rest comes from the database. */
+export function mergeLocalCollections(
+  data: DashboardData,
+  local: DashboardData,
+): DashboardData {
+  return {
+    ...data,
+    incomes: local.incomes,
+    investments: local.investments,
+    goals: local.goals,
+    settings: local.settings,
+  }
+}
+
 export function addExpense(
   data: DashboardData,
   expense: Expense,
