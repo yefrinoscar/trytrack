@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ChevronLeft, ChevronRight, Plus, Trash2 } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Plus, Receipt, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -15,15 +15,27 @@ import { formatCurrency } from '@/lib/finance'
 import type { EmailExpenseImport, Expense } from '@/lib/finance'
 import { categoryColorVar } from '@/lib/category-colors'
 import { sumByCurrency } from '@/lib/month-calendar'
+import { formatDay, formatMonth, formatTotals } from '@/lib/month-format'
 import { cn } from '@/lib/utils'
-import { ColumnGroupHeading, ColumnHeader } from './column-header'
+import { groupByDay } from '@/lib/month-forecast'
+import { ColumnGroupHeading } from './column-header'
+import { SectionPanel } from './section-panel'
 
 interface DailyExpensesColumnProps {
   expenses: Expense[]
   emailExpenseImports: EmailExpenseImport[]
-  usdPenRate: number
   defaultCurrency: string
   actions: FinanceActions
+  /** Month shown in the list, as YYYY-MM. */
+  monthKey: string
+  /** Only this day is listed when set, as YYYY-MM-DD. */
+  selectedDay: string | null
+  onClearDay: () => void
+  /** Called with the day a new expense was added to. */
+  onAdded: (day: string) => void
+  /** Latest month with expenses, offered when the shown one has none. */
+  latestMonth: string
+  onShowMonth: (month: string) => void
 }
 
 function todayKey() {
@@ -65,9 +77,12 @@ function compareEmailImportsByMostRecent(
 
 const EMAIL_REVIEW_PAGE_SIZE = 12
 
+/** Days listed on a phone before asking for the rest. */
+const PHONE_DAYS = 5
+
 const EXPENSE_TABS = [
   { key: 'expenses', label: 'List' },
-  { key: 'charts', label: 'Charts' },
+  { key: 'charts', label: 'Categories' },
 ] as const
 
 const EMAIL_EXPENSE_CATEGORIES = [
@@ -332,19 +347,14 @@ function isMissingCategory(item: EmailExpenseImport) {
   return !item.category?.trim()
 }
 
-function getCurrentMonthInfo() {
-  const today = new Date()
-  const year = today.getFullYear()
-  const month = today.getMonth()
-
-  return {
-    daysElapsed: today.getDate(),
-    monthKey: `${year}-${String(month + 1).padStart(2, '0')}`,
-  }
-}
-
-function ExpenseCategoryChart({ expenses }: { expenses: Expense[] }) {
-  const monthKey = todayKey().slice(0, 7)
+/** Splits the expenses it is given, a month or a single day, by category. */
+function ExpenseCategoryChart({
+  expenses,
+  period,
+}: {
+  expenses: Expense[]
+  period: string
+}) {
   const { currency, rows, total } = useMemo(() => {
     const categories = new Map<
       string,
@@ -376,10 +386,6 @@ function ExpenseCategoryChart({ expenses }: { expenses: Expense[] }) {
     }
 
     for (const expense of expenses) {
-      if (!expense.spentAt.startsWith(monthKey)) {
-        continue
-      }
-
       const category = expense.category.trim() || 'Uncategorized'
       addCategory(category, expense.currency, expense.amount)
     }
@@ -409,7 +415,7 @@ function ExpenseCategoryChart({ expenses }: { expenses: Expense[] }) {
       rows: visibleRows,
       total: rankedRows.reduce((sum, row) => sum + row.total, 0),
     }
-  }, [expenses, monthKey])
+  }, [expenses])
   const topCategory = rows[0] ?? null
 
   if (!rows.length) {
@@ -417,7 +423,7 @@ function ExpenseCategoryChart({ expenses }: { expenses: Expense[] }) {
       <div className="column-inset border-border border-t pt-4 pb-5">
         <p className="text-xs font-medium text-foreground-faint">By category</p>
         <p className="mt-2 text-sm text-muted-foreground">
-          No categorized spending this month.
+          No spending in {period}.
         </p>
       </div>
     )
@@ -438,7 +444,7 @@ function ExpenseCategoryChart({ expenses }: { expenses: Expense[] }) {
           <p className="font-mono text-base font-semibold text-foreground">
             {formatCurrency(total, currency)}
           </p>
-          <p className="text-xs text-muted-foreground">This month</p>
+          <p className="text-xs text-muted-foreground">{period}</p>
         </div>
       </div>
 
@@ -504,190 +510,12 @@ function ExpenseCategoryChart({ expenses }: { expenses: Expense[] }) {
   )
 }
 
-function DailySpendChart({ expenses }: { expenses: Expense[] }) {
-  const { daysElapsed, monthKey } = getCurrentMonthInfo()
-  const [hoveredDayKey, setHoveredDayKey] = useState<string | null>(null)
-  const { average, currency, maxTotal, peakDay, rows, total } = useMemo(() => {
-    const currencyTotals = new Map<string, number>()
-    const dailyTotals = new Map<string, { count: number; total: number }>()
-
-    function addSpend(spentAt: string, currency: string, amount: number) {
-      if (!spentAt.startsWith(monthKey)) {
-        return
-      }
-
-      currencyTotals.set(currency, (currencyTotals.get(currency) ?? 0) + amount)
-
-      const current = dailyTotals.get(`${currency}:${spentAt}`) ?? {
-        count: 0,
-        total: 0,
-      }
-
-      dailyTotals.set(`${currency}:${spentAt}`, {
-        count: current.count + 1,
-        total: current.total + amount,
-      })
-    }
-
-    for (const expense of expenses) {
-      addSpend(expense.spentAt, expense.currency, expense.amount)
-    }
-
-    const selectedCurrency =
-      [...currencyTotals.entries()].sort(
-        (left, right) => right[1] - left[1],
-      )[0]?.[0] ?? 'PEN'
-    const dailyRows = Array.from({ length: daysElapsed }, (_, index) => {
-      const day = index + 1
-      const dateKey = `${monthKey}-${String(day).padStart(2, '0')}`
-      const date = new Date(`${dateKey}T00:00:00`)
-      const daily = dailyTotals.get(`${selectedCurrency}:${dateKey}`) ?? {
-        count: 0,
-        total: 0,
-      }
-
-      return {
-        count: daily.count,
-        day,
-        key: dateKey,
-        label: new Intl.DateTimeFormat('en-US', {
-          day: 'numeric',
-          month: 'short',
-        }).format(date),
-        total: daily.total,
-        weekday: new Intl.DateTimeFormat('en-US', {
-          weekday: 'short',
-        }).format(date),
-      }
-    })
-    const monthTotal = dailyRows.reduce((sum, row) => sum + row.total, 0)
-    const nonZeroDays = dailyRows.filter((row) => row.total > 0)
-    const topDay =
-      nonZeroDays.slice().sort((left, right) => right.total - left.total)[0] ??
-      null
-
-    return {
-      average: nonZeroDays.length ? monthTotal / nonZeroDays.length : 0,
-      currency: selectedCurrency,
-      maxTotal: Math.max(...dailyRows.map((row) => row.total), 0),
-      peakDay: topDay,
-      rows: dailyRows,
-      total: monthTotal,
-    }
-  }, [expenses, daysElapsed, monthKey])
-  const selectedDay =
-    rows.find((row) => row.key === hoveredDayKey) ?? peakDay ?? null
-
-  if (!total) {
-    return (
-      <div className="column-inset border-border border-t pt-4 pb-5">
-        <p className="text-xs font-medium text-foreground-faint">By day</p>
-        <p className="mt-2 text-sm text-muted-foreground">
-          No daily spending this month.
-        </p>
-      </div>
-    )
-  }
-
-  return (
-    <div className="column-inset border-border border-t pt-4 pb-5">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-xs font-medium text-foreground-faint">By day</p>
-          <p className="mt-1 truncate text-sm font-semibold text-foreground">
-            {selectedDay
-              ? `${selectedDay.label}, ${selectedDay.weekday}`
-              : 'No day selected'}
-          </p>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            {selectedDay
-              ? `${selectedDay.count} ${
-                  selectedDay.count === 1 ? 'movement' : 'movements'
-                }`
-              : 'Hover a bar'}
-          </p>
-        </div>
-        <div className="shrink-0 text-right">
-          <p className="font-mono text-base font-semibold text-foreground">
-            {selectedDay
-              ? formatCurrency(selectedDay.total, currency)
-              : formatCurrency(total, currency)}
-          </p>
-          <p className="text-xs text-muted-foreground">
-            {selectedDay ? 'Selected day' : 'This month'}
-          </p>
-        </div>
-      </div>
-
-      <div className="mt-3 grid grid-cols-2 gap-2">
-        <div className="py-1">
-          <p className="text-xs text-foreground-faint">Active avg</p>
-          <p className="mt-1 font-mono text-sm font-semibold text-foreground">
-            {formatCurrency(average, currency)}
-          </p>
-        </div>
-        <div className="py-1">
-          <p className="text-xs text-foreground-faint">Peak day</p>
-          <p className="mt-1 font-mono text-sm font-semibold text-foreground">
-            {peakDay ? formatCurrency(peakDay.total, currency) : '--'}
-          </p>
-        </div>
-      </div>
-
-      <div
-        className="mt-3 grid h-24 items-end gap-1"
-        onMouseLeave={() => {
-          setHoveredDayKey(null)
-        }}
-        style={{
-          gridTemplateColumns: `repeat(${rows.length}, minmax(0, 1fr))`,
-        }}
-      >
-        {rows.map((row) => {
-          const isToday = row.day === daysElapsed
-          const height = row.total
-            ? `${Math.max((row.total / maxTotal) * 100, 7)}%`
-            : '4%'
-
-          return (
-            <button
-              key={row.key}
-              type="button"
-              className="flex h-full min-w-0 items-end rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              title={`${row.label}: ${formatCurrency(row.total, currency)} (${row.count})`}
-              onBlur={() => {
-                setHoveredDayKey(null)
-              }}
-              onFocus={() => {
-                setHoveredDayKey(row.key)
-              }}
-              onMouseEnter={() => {
-                setHoveredDayKey(row.key)
-              }}
-            >
-              <div
-                className={`w-full rounded-t-sm ${
-                  selectedDay?.key === row.key
-                    ? 'bg-foreground'
-                    : row.total
-                      ? isToday
-                        ? 'bg-kind-expense'
-                        : 'bg-kind-expense/60'
-                      : 'bg-border'
-                }`}
-                style={{ height }}
-              />
-            </button>
-          )
-        })}
-      </div>
-
-      <div className="mt-2 flex items-center justify-between font-mono text-xs text-muted-foreground">
-        <span>1</span>
-        <span>{Math.max(1, Math.ceil(daysElapsed / 2))}</span>
-        <span>{daysElapsed}</span>
-      </div>
-    </div>
+function totalsOf(expenses: Expense[]) {
+  return sumByCurrency(
+    expenses.map((expense) => ({
+      amount: expense.amount,
+      currency: expense.currency.toUpperCase(),
+    })),
   )
 }
 
@@ -716,12 +544,62 @@ function DetailRow({
   )
 }
 
+/** One expense on one line: what, category, how much. */
+function ExpenseLine({
+  expense,
+  onRemove,
+}: {
+  expense: Expense
+  onRemove: () => void
+}) {
+  return (
+    <li className="group hover:bg-hover column-inset flex h-10 items-center gap-2 rounded-sm text-sm lg:h-7">
+      <span
+        aria-hidden="true"
+        className="size-1.5 shrink-0 rounded-full"
+        style={{ background: `var(${categoryColorVar(expense.category)})` }}
+      />
+      <span className="flex min-w-0 flex-1 items-baseline gap-2">
+        <span className="min-w-0 truncate" title={expense.description}>
+          {expense.description}
+        </span>
+        {/* Gives up its space first, so the name stays readable. */}
+        <span
+          className="text-muted-foreground min-w-0 shrink-[999] truncate text-xs"
+          title={expense.category}
+        >
+          {expense.category}
+        </span>
+      </span>
+      <span className="min-w-18 shrink-0 text-right font-mono text-[0.8125rem]">
+        {formatCurrency(expense.amount, expense.currency)}
+      </span>
+      <Button
+        aria-label={`Delete ${expense.description}`}
+        // With a mouse it shows on the row being pointed at.
+        className="tap-target text-muted-foreground hover:text-foreground size-5 transition-opacity focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-visible:opacity-100"
+        size="icon-xs"
+        type="button"
+        variant="ghost"
+        onClick={onRemove}
+      >
+        <Trash2 className="size-3.5" />
+      </Button>
+    </li>
+  )
+}
+
 export function DailyExpensesColumn({
   expenses,
   emailExpenseImports: allEmailImports,
-  usdPenRate,
   defaultCurrency,
   actions,
+  monthKey,
+  selectedDay,
+  onClearDay,
+  onAdded,
+  latestMonth,
+  onShowMonth,
 }: DailyExpensesColumnProps) {
   // A confirmed import already has its own expense, so it is not listed twice.
   const emailExpenseImports = useMemo(
@@ -731,35 +609,28 @@ export function DailyExpensesColumn({
   const [description, setDescription] = useState('')
   const [amount, setAmount] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [allDays, setAllDays] = useState(false)
   const [tab, setTab] = useState<'expenses' | 'charts'>('expenses')
   const [emailReviewPage, setEmailReviewPage] = useState(0)
   const [emailImportCategory, setEmailImportCategory] = useState('Other')
   const [selectedEmailImport, setSelectedEmailImport] =
     useState<EmailExpenseImport | null>(null)
   const today = todayKey()
-  const allExpenseEntries = useMemo(
+  const shownExpenses = useMemo(
     () =>
       expenses
-        .slice()
+        .filter((expense) =>
+          expense.spentAt.startsWith(selectedDay ?? monthKey),
+        )
         .sort(
           (left, right) =>
             timeValue(right.spentAt) - timeValue(left.spentAt) ||
             timeValue(right.createdAt) - timeValue(left.createdAt),
         ),
-    [expenses],
+    [expenses, monthKey, selectedDay],
   )
-  const thisMonth = useMemo(
-    () =>
-      sumByCurrency(
-        expenses
-          .filter((expense) => expense.spentAt.startsWith(today.slice(0, 7)))
-          .map((expense) => ({
-            amount: expense.amount,
-            currency: expense.currency.toUpperCase(),
-          })),
-      ),
-    [expenses, today],
-  )
+  const days = useMemo(() => [...groupByDay(shownExpenses)], [shownExpenses])
+  const addDay = selectedDay ?? today
   const sortedEmailExpenseImports = useMemo(
     () => emailExpenseImports.slice().sort(compareEmailImportsByMostRecent),
     [emailExpenseImports],
@@ -802,22 +673,17 @@ export function DailyExpensesColumn({
         currency: defaultCurrency,
         category: 'Daily',
         description: description.trim(),
-        spentAt: today,
+        spentAt: addDay,
       },
     })
     setDescription('')
     setAmount('')
+    onAdded(addDay)
   }
 
   return (
-    <>
-      <ColumnHeader
-        defaultCurrency={defaultCurrency}
-        period="this month"
-        title="Expenses"
-        totals={thisMonth}
-        usdPenRate={usdPenRate}
-      >
+    <SectionPanel
+      action={
         <div className="touch-tall border-border-strong flex h-8 shrink-0 rounded-sm border p-0.5">
           {EXPENSE_TABS.map(({ key, label }) => (
             <button
@@ -826,7 +692,7 @@ export function DailyExpensesColumn({
               aria-pressed={tab === key}
               // The ::after reaches the frame, so the whole height is tappable.
               className={cn(
-                'relative rounded-[5px] px-3 text-sm font-medium transition-colors after:absolute after:inset-x-0 after:-inset-y-[3px]',
+                'relative rounded-[5px] px-3 lg:max-xl:px-2 text-sm font-medium transition-colors after:absolute after:inset-x-0 after:-inset-y-[3px]',
                 tab === key
                   ? 'bg-hover text-foreground'
                   : 'text-muted-foreground hover:text-foreground',
@@ -837,12 +703,28 @@ export function DailyExpensesColumn({
             </button>
           ))}
         </div>
-      </ColumnHeader>
-
+      }
+      bodyClassName="flex flex-col p-4 lg:flex-1"
+      className="lg:h-full"
+      icon={Receipt}
+      summary={
+        <>
+          <span className="text-foreground font-mono">
+            {formatTotals(totalsOf(shownExpenses), defaultCurrency)}
+          </span>
+        </>
+      }
+      title="Expenses"
+      tone="expense"
+    >
       {tab === 'charts' ? (
         <div key="charts" className="column-list">
-          <ExpenseCategoryChart expenses={expenses} />
-          <DailySpendChart expenses={expenses} />
+          <ExpenseCategoryChart
+            expenses={shownExpenses}
+            period={
+              selectedDay ? formatDay(selectedDay) : formatMonth(monthKey)
+            }
+          />
         </div>
       ) : (
         <div className="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
@@ -892,13 +774,18 @@ export function DailyExpensesColumn({
                 <Plus className="h-4 w-4" />
               </Button>
             </div>
+            {addDay !== today || !today.startsWith(monthKey) ? (
+              <p className="text-muted-foreground mt-1.5 text-xs">
+                Adds to {formatDay(addDay)}
+              </p>
+            ) : null}
             {error ? (
               <p className="mt-2 text-xs text-destructive">{error}</p>
             ) : null}
           </div>
 
           <div key="list" className="column-list mt-3">
-            {emailExpenseImports.length ? (
+            {emailExpenseImports.length && !selectedDay ? (
               <div className="mb-4">
                 <ColumnGroupHeading
                   title={`${emailExpenseImports.length} from your email to confirm`}
@@ -1014,55 +901,79 @@ export function DailyExpensesColumn({
               </div>
             ) : null}
 
-            {allExpenseEntries.length ? (
-              <div className="column-rows">
-                {allExpenseEntries.map((expense) => (
-                  <div
-                    key={expense.id}
-                    className="column-row flex items-center justify-between gap-3"
-                  >
-                    <div className="min-w-0">
-                      <p className="column-row-title">{expense.description}</p>
-                      <div className="column-row-meta flex min-w-0 items-center gap-2">
-                        <span
-                          className="category-tag shrink-0"
-                          style={
-                            {
-                              '--cat-color': `var(${categoryColorVar(expense.category)})`,
-                            } as React.CSSProperties
-                          }
-                        >
-                          {expense.category}
-                        </span>
-                        <span className="truncate">{expense.spentAt}</span>
-                      </div>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      <span className="column-row-amount">
-                        {formatCurrency(expense.amount, expense.currency)}
-                      </span>
-                      <Button
-                        type="button"
-                        size="icon-xs"
-                        variant="ghost"
-                        className="tap-target column-row-icon"
-                        aria-label={`Delete ${expense.description}`}
-                        onClick={() => {
+            {selectedDay ? (
+              <button
+                className="touch-tall column-inset text-muted-foreground hover:text-foreground flex h-8 items-center text-sm underline underline-offset-2"
+                type="button"
+                onClick={onClearDay}
+              >
+                Show all of {formatMonth(monthKey)}
+              </button>
+            ) : null}
+            {days.length ? (
+              days.map(([day, items], index) => (
+                <section
+                  key={day}
+                  aria-label={formatDay(day)}
+                  className={cn(
+                    'mb-2',
+                    // A whole month would push the other sections out of reach.
+                    !allDays && index >= PHONE_DAYS && 'max-lg:hidden',
+                  )}
+                >
+                  <div className="border-border bg-card column-inset sticky top-0 z-1 flex h-7 items-center justify-between gap-3 border-b text-xs">
+                    <h3 className="font-medium">
+                      {day === today
+                        ? `Today, ${formatDay(day).split(', ')[1]}`
+                        : formatDay(day)}
+                    </h3>
+                    {/* Ends where the amounts below it end. */}
+                    <span className="mr-7 font-mono font-medium">
+                      {formatTotals(totalsOf(items), defaultCurrency)}
+                    </span>
+                  </div>
+                  <ul>
+                    {items.map((expense) => (
+                      <ExpenseLine
+                        key={expense.id}
+                        expense={expense}
+                        onRemove={() => {
                           void actions.removeItem({
                             kind: 'expenses',
                             id: expense.id,
                           })
                         }}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </Button>
-                    </div>
-                  </div>
-                ))}
-              </div>
+                      />
+                    ))}
+                  </ul>
+                </section>
+              ))
             ) : (
-              <p className="column-empty">No expenses yet.</p>
+              <p className="column-empty">
+                {selectedDay
+                  ? 'No expenses on this day.'
+                  : `No expenses in ${formatMonth(monthKey)}.`}
+                {latestMonth !== monthKey ? (
+                  <button
+                    className="touch-tall text-foreground block underline underline-offset-2"
+                    type="button"
+                    onClick={() => onShowMonth(latestMonth)}
+                  >
+                    See {formatMonth(latestMonth)}
+                  </button>
+                ) : null}
+              </p>
             )}
+            {days.length > PHONE_DAYS ? (
+              <button
+                aria-expanded={allDays}
+                className="border-border-strong min-h-10 w-full rounded-sm border text-sm font-medium lg:hidden"
+                type="button"
+                onClick={() => setAllDays(!allDays)}
+              >
+                {allDays ? 'Show fewer days' : `Show all ${days.length} days`}
+              </button>
+            ) : null}
           </div>
 
           <Dialog
@@ -1199,6 +1110,6 @@ export function DailyExpensesColumn({
           </Dialog>
         </div>
       )}
-    </>
+    </SectionPanel>
   )
 }

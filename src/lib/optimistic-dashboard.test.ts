@@ -87,17 +87,23 @@ describe('optimistic dashboard transforms', () => {
     ])
   })
 
-  it('ignores repeated checks, other months and unknown payments', () => {
+  it('ignores repeated checks and unknown payments', () => {
     const data = dashboard()
     const paid = toggleRecurringPaymentCheck(data, march, options)
 
     expect(toggleRecurringPaymentCheck(paid, march, options)).toBe(paid)
-    for (const input of [
-      { ...march, month: '2026-04' },
-      { ...march, id: 'missing' },
-    ]) {
-      expect(toggleRecurringPaymentCheck(data, input, options)).toBe(data)
-    }
+    expect(
+      toggleRecurringPaymentCheck(data, { ...march, id: 'missing' }, options),
+    ).toBe(data)
+  })
+
+  it('marks a past month as paid', () => {
+    const february = { ...march, month: '2026-02' }
+    const paid = toggleRecurringPaymentCheck(dashboard(), february, options)
+
+    expect(paid.recurringPaymentChecks.map((check) => check.month)).toContain(
+      '2026-02',
+    )
   })
 
   it('clears and restores one check without touching the others', () => {

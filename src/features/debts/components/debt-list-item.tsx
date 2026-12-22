@@ -7,10 +7,20 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { AnimatedCurrencyValue } from '@/features/finance/shared'
+import { formatCurrency, getDebtPlannedPayment } from '@/lib/finance'
+import { formatDay } from '@/lib/month-format'
+import { dateKey } from '@/lib/month-forecast'
+
 import type { Debt } from '@/lib/finance'
 import { getDebtInstallmentState } from '../utils/debt-installments'
 
+export function nextDebtAmount(debt: Debt) {
+  const { activePlan } = getDebtInstallmentState(debt)
+  return Math.min(
+    debt.balance,
+    activePlan?.installmentAmount ?? getDebtPlannedPayment(debt),
+  )
+}
 export const DebtListItem = memo(function DebtListItem({
   debt,
   onOpenEdit,
@@ -22,59 +32,38 @@ export const DebtListItem = memo(function DebtListItem({
   onPayNext: (debtId: string, expectedInstallmentNumber: number) => void
   onRemove: (debtId: string) => void
 }) {
-  const { nextInstallmentNumber, paidCount, totalDebt, totalInstallments } =
+  const { nextInstallmentNumber, paidCount, totalInstallments } =
     getDebtInstallmentState(debt)
 
-  const dueDateObj = new Date(debt.dueDate + 'T00:00:00')
-  const dueMonth = dueDateObj.toLocaleString('en', { month: 'short' })
-  const dueDay = dueDateObj.getDate()
-  const canPayNext =
-    debt.status !== 'closed' && nextInstallmentNumber <= totalInstallments
   const isClosed = debt.status === 'closed' || debt.balance <= 0
-
-  const isLate =
-    !isClosed && dueDateObj.getTime() < new Date().setHours(0, 0, 0, 0)
-
+  const canPayNext = !isClosed && nextInstallmentNumber <= totalInstallments
+  const revolving = debt.paymentMode
+    ? debt.paymentMode === 'revolving'
+    : debt.type === 'Credit card'
+  const late = !isClosed && debt.dueDate < dateKey(new Date())
   return (
-    <div
-      className={`column-row cursor-pointer ${
-        isClosed ? 'opacity-55 hover:opacity-85' : ''
-      }`}
-      onClick={() => onOpenEdit(debt.id)}
-      onKeyDown={(event) => {
-        // Keys pressed on a button or menu inside the row are not for it.
-        if (event.target !== event.currentTarget) {
-          return
-        }
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault()
-          onOpenEdit(debt.id)
-        }
-      }}
-      role="button"
-      tabIndex={0}
-    >
-      <div className="mb-2 flex items-start gap-3">
-        <div className="flex w-10 shrink-0 flex-col items-start">
-          <span
-            className={`text-xs ${isLate ? 'text-danger' : 'text-kind-debt'}`}
-          >
-            {dueMonth}
-          </span>
-          <span className="text-foreground font-mono text-lg leading-tight font-medium">
-            {dueDay}
-          </span>
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="column-row-title">{debt.name}</p>
-          <p className="column-row-meta">
+    <div data-debt-id={debt.id} className="column-row">
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          className="min-h-10 min-w-0 flex-1 text-left after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-inset"
+          onClick={() => onOpenEdit(debt.id)}
+        >
+          <span className="column-row-title block truncate">{debt.name}</span>
+          <span className="column-row-meta block truncate">
             {debt.lender} · {debt.type}
-          </p>
-        </div>
+          </span>
+        </button>
+        <span className="text-right text-xs text-muted-foreground">
+          Remaining
+          <strong className="block font-mono text-sm text-foreground">
+            {formatCurrency(debt.balance, debt.currency)}
+          </strong>
+        </span>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
-              className="tap-target column-row-icon h-6 w-6"
+              className="column-row-icon relative size-10 sm:size-8"
               size="icon"
               variant="ghost"
               aria-label={`Actions for ${debt.name}`}
@@ -110,49 +99,43 @@ export const DebtListItem = memo(function DebtListItem({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      <div className="ml-[52px]">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-          <AnimatedCurrencyValue
-            className="column-row-amount text-muted-foreground"
-            currency={debt.currency}
-            value={totalDebt}
+      {!revolving && (
+        <div className="my-2 flex items-center gap-3 text-xs text-muted-foreground">
+          <progress
+            aria-label={debt.name + ' installments paid'}
+            className="bg-border-strong [&::-moz-progress-bar]:bg-kind-debt [&::-webkit-progress-bar]:bg-border-strong [&::-webkit-progress-value]:bg-kind-debt h-1.5 min-w-0 flex-1 appearance-none overflow-hidden rounded-full border-0"
+            value={paidCount}
+            max={totalInstallments}
           />
-          <span className="text-border-strong">/</span>
-          <AnimatedCurrencyValue
-            className="column-row-amount"
-            currency={debt.currency}
-            value={debt.balance}
-          />
+          {paidCount} of {totalInstallments} paid
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 text-xs">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
-            <span>
-              {paidCount}/{totalInstallments} paid
+      )}
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+        {isClosed ? (
+          <span>Closed</span>
+        ) : (
+          <span>
+            {late ? <strong className="text-danger">Late · </strong> : null}Next{' '}
+            {formatDay(debt.dueDate)} ·{' '}
+            <span className="font-mono">
+              {formatCurrency(nextDebtAmount(debt), debt.currency)}
             </span>
-            <span className="text-border-strong">•</span>
-            <span>
-              {isClosed
-                ? 'Paid off'
-                : `${isLate ? 'Late on' : 'Next is'} #${nextInstallmentNumber}`}
-            </span>
-          </div>
-          {canPayNext ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="touch-tall h-7 px-2.5 text-xs"
-              onClick={(event) => {
-                event.stopPropagation()
-                onPayNext(debt.id, nextInstallmentNumber)
-              }}
-            >
-              Pay #{nextInstallmentNumber}
-            </Button>
-          ) : isClosed ? (
-            <span className="font-medium text-success">Paid</span>
-          ) : null}
-        </div>
+          </span>
+        )}
+        {canPayNext ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="relative touch-tall min-h-10 sm:min-h-8 px-2.5 text-xs"
+            onClick={(event) => {
+              event.stopPropagation()
+              onPayNext(debt.id, nextInstallmentNumber)
+            }}
+          >
+            {revolving ? 'Pay' : 'Pay #' + nextInstallmentNumber}
+          </Button>
+        ) : null}
       </div>
     </div>
   )

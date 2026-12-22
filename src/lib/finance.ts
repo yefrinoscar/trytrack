@@ -123,6 +123,8 @@ export interface Income {
   name: string
   source: string
   amount: number
+  /** Missing on incomes saved before each one had its own currency. */
+  currency?: string
   frequency: IncomeFrequency
   nextDate: string
   createdAt: string
