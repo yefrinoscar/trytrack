@@ -6,23 +6,28 @@
 
 :root {
   color-scheme: dark;
-  --background: #050505;
-  --shell: #090909;
+  --background: #090909;
+  --shell: #0c0c0c;
   --foreground: #f3f3f3;
-  --foreground-soft: #9a9a9a;
-  --foreground-faint: #676767;
-  --panel: #0f0f0f;
-  --panel-elevated: #121212;
-  --surface-muted: #141414;
-  --sidebar: #0b0b0b;
-  --border: #202020;
-  --border-strong: #2a2a2a;
+  --foreground-soft: #a3a3a3;
+  --foreground-faint: #858585;
+  --panel: #121212;
+  --panel-elevated: #171717;
+  --surface-muted: #181818;
+  --hover: #1b1b1b;
+  --sidebar: #090909;
+  --border: #262626;
+  --border-strong: #3b3b3b;
   --ring: rgba(245, 245, 245, 0.16);
   --accent: #f5f5f5;
   --accent-soft: #e5e5e5;
   --success: #74c48b;
   --warning: #d3a45f;
   --danger: #df7d72;
+  /* What kind of money is leaving: installments, fixed charges, expenses. */
+  --kind-debt: #d3a45f;
+  --kind-fixed: #93c5fd;
+  --kind-expense: #74c48b;
   /* Category tag colours: bright enough to read on the dark surface. */
   --cat-emerald: #6ee7b7;
   --cat-lime: #bef264;
@@ -49,8 +54,8 @@
   --muted: var(--surface-muted);
   --muted-foreground: var(--foreground-soft);
   --input: var(--border);
-  --radius: 0.875rem;
-  --background-gradient: linear-gradient(180deg, #060606 0%, #050505 100%);
+  --radius: 0.6875rem;
+  --background-gradient: none;
   --selection-bg: rgba(255, 255, 255, 0.22);
   --selection-text: #fff;
 }
@@ -61,11 +66,12 @@
   --shell: #ede4d6;
   --foreground: #261f18;
   --foreground-soft: #63584d;
-  --foreground-faint: #887867;
+  --foreground-faint: #75675a;
   --panel: #fff9f1;
   --panel-elevated: #fffdf8;
   --surface-muted: #efe5d6;
-  --sidebar: #f1e8da;
+  --hover: #eadfce;
+  --sidebar: #f6f0e7;
   --border: #decfbb;
   --border-strong: #cab89f;
   --ring: rgba(61, 45, 29, 0.16);
@@ -73,7 +79,10 @@
   --accent-soft: #36766e;
   --success: #4b8d67;
   --warning: #b77b2d;
-  --danger: #c16059;
+  --danger: #ab3f38;
+  --kind-debt: #8a5511;
+  --kind-fixed: #1d4ed8;
+  --kind-expense: #2c6b47;
   /* Category tag colours: dark enough to read on the cream surface.
      Chosen so every tag clears the 4.5:1 contrast bar (WCAG AA). */
   --cat-emerald: #065f46;
@@ -101,9 +110,7 @@
   --muted: var(--surface-muted);
   --muted-foreground: var(--foreground-soft);
   --input: #d0bfab;
-  --background-gradient:
-    radial-gradient(circle at top, rgba(39, 93, 87, 0.1), transparent 34%),
-    linear-gradient(180deg, #fbf7ef 0%, #f2e8da 100%);
+  --background-gradient: none;
   --selection-bg: rgba(39, 93, 87, 0.18);
   --selection-text: #241d17;
 }
@@ -124,6 +131,14 @@
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
+  /* shadcn components use `accent` for hover surfaces, not the brand colour. */
+  --color-accent: var(--hover);
+  --color-accent-foreground: var(--foreground);
+  --color-destructive: var(--danger);
+  --color-hover: var(--hover);
+  --color-kind-debt: var(--kind-debt);
+  --color-kind-fixed: var(--kind-fixed);
+  --color-kind-expense: var(--kind-expense);
   --color-border: var(--border);
   --color-border-strong: var(--border-strong);
   --color-input: var(--input);
@@ -149,7 +164,7 @@ body {
   color: var(--foreground);
   font-family: var(--font-sans);
   background-color: var(--background);
-  background: var(--background-gradient);
+  background-image: var(--background-gradient);
   /* `clip` contains any accidental horizontal overflow without turning the
      body into a scroll container. */
   overflow-x: clip;
@@ -210,7 +225,7 @@ pre code {
   width: 100%;
   max-width: 1040px;
   margin-inline: auto;
-  padding-inline: 0.75rem;
+  padding-inline: 1rem;
 }
 
 .debts-page-wrap {
@@ -238,11 +253,8 @@ a {
 }
 
 .eyebrow {
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  font-weight: 600;
-  font-size: 0.69rem;
-  color: var(--foreground-faint);
+  font-size: 0.875rem;
+  color: var(--foreground-soft);
 }
 
 .mono {
@@ -264,8 +276,8 @@ a {
   display: inline-flex;
   align-items: center;
   gap: 0.7rem;
-  border-radius: 0.95rem;
-  padding: 0.8rem 0.95rem;
+  border-radius: var(--radius-md);
+  padding: 0.55rem 0.75rem;
   font-size: 0.9rem;
   font-weight: 500;
   color: var(--foreground-soft);
@@ -286,14 +298,12 @@ a {
 }
 
 .sidebar-link:hover {
-  background: var(--surface-muted);
-  border-color: var(--border);
+  background: var(--hover);
   color: var(--foreground);
 }
 
 .sidebar-link-active {
-  background: var(--panel-elevated);
-  border-color: var(--border);
+  background: var(--hover);
   color: var(--foreground);
 }
 
@@ -429,15 +439,13 @@ body::-webkit-scrollbar-corner,
 .category-tag {
   display: inline-flex;
   align-items: center;
-  border-radius: 9999px;
+  border-radius: 5px;
   border: 1px solid color-mix(in srgb, var(--cat-color) 35%, transparent);
   background: color-mix(in srgb, var(--cat-color) 14%, transparent);
   color: var(--cat-color);
-  font-size: 0.625rem;
-  font-weight: 600;
-  letter-spacing: 0.06em;
+  font-size: 0.75rem;
+  font-weight: 500;
   line-height: 1;
-  padding: 0.25rem 0.5rem;
-  text-transform: uppercase;
+  padding: 0.25rem 0.45rem;
   white-space: nowrap;
 }

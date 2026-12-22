@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import {
   Dialog,
   DialogContent,
@@ -6,15 +7,19 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import type { FinanceActions } from '@/features/finance/shared'
+import { getDebtPlannedPayment } from '@/lib/finance'
 import type { Debt } from '@/lib/finance'
+import { sumByCurrency } from '@/lib/month-calendar'
 import { useDebtsListColumn } from '../hooks/use-debts-list-column'
 import { debtToDraft } from '../utils/debt-draft'
+import { ColumnHeader } from './column-header'
 import { DebtEditor } from './debt-editor'
 import { DebtInstallmentPanel } from './debt-installment-panel'
 import { DebtListItem } from './debt-list-item'
 
 interface DebtsListColumnProps {
   debts: Debt[]
+  usdPenRate: number
   defaultCurrency: string
   enabledCurrencies: string[]
   actions: FinanceActions
@@ -22,6 +27,7 @@ interface DebtsListColumnProps {
 
 export function DebtsListColumn({
   debts,
+  usdPenRate,
   defaultCurrency,
   enabledCurrencies,
   actions,
@@ -51,26 +57,31 @@ export function DebtsListColumn({
     enabledCurrencies,
   })
 
+  const perMonth = useMemo(
+    () =>
+      sumByCurrency(
+        debts
+          .filter((debt) => debt.status !== 'closed' && debt.balance > 0)
+          .map((debt) => ({
+            amount: getDebtPlannedPayment(debt),
+            currency: debt.currency.toUpperCase(),
+          })),
+      ),
+    [debts],
+  )
+
   return (
-    <div className="w-full rounded-[1.1rem] border border-border bg-card p-3 sm:p-3.5">
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <div>
-          <p className="eyebrow">Debts</p>
-          <h2 className="mt-1 text-base font-semibold tracking-tight text-foreground">
-            Debt details
-          </h2>
-        </div>
-        <button
-          type="button"
-          className="touch-tall inline-flex h-8 items-center justify-center rounded-md border border-border px-3 text-sm font-medium transition hover:bg-muted"
-          onClick={showCreateDebt ? closeCreateDebtForm : openCreateDebtForm}
-        >
-          {showCreateDebt ? 'Close' : 'New'}
-        </button>
-      </div>
+    <div className="w-full">
+      <ColumnHeader
+        actionLabel="Add debt"
+        perMonth={perMonth}
+        title="Debts"
+        usdPenRate={usdPenRate}
+        onAction={openCreateDebtForm}
+      />
 
       {debtScope.length ? (
-        <div className="space-y-2">
+        <div className="border-border border-b">
           {debtScope.map((debt) => (
             <DebtListItem
               key={debt.id}
@@ -82,9 +93,9 @@ export function DebtsListColumn({
           ))}
         </div>
       ) : (
-        <div className="rounded-lg border-dashed p-4 text-center text-base text-muted-foreground opacity-50">
-          No debts yet. Click New to add one.
-        </div>
+        <p className="border-border text-muted-foreground border-t py-4 text-sm">
+          No debts yet. Add one to see its installments in your month.
+        </p>
       )}
 
       {editingDebt ? (

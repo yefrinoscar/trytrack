@@ -90,17 +90,20 @@ function safeRedirectPath(candidate: string | undefined): string {
 }
 
 export const Route = createFileRoute('/login')({
-  validateSearch: (search: Record<string, unknown>) => ({
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { redirect: string; mode?: 'signUp' } => ({
     redirect: safeRedirectPath(
       typeof search.redirect === 'string' ? search.redirect : undefined,
     ),
+    ...(search.mode === 'signUp' ? { mode: 'signUp' as const } : {}),
   }),
   component: LoginPage,
 })
 
 function LoginPage() {
-  const { redirect } = Route.useSearch()
-  const [mode, setMode] = useState<'signIn' | 'signUp'>('signIn')
+  const { redirect, mode: initialMode } = Route.useSearch()
+  const [mode, setMode] = useState<'signIn' | 'signUp'>(initialMode ?? 'signIn')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [name, setName] = useState('')
@@ -152,16 +155,18 @@ function LoginPage() {
         <div className="flex flex-col items-center gap-2 text-center">
           <BrandLogo />
           <p className="text-muted-foreground text-sm">
-            Sign in to continue to Trytracker
+            {mode === 'signUp'
+              ? 'Create your account to start your month'
+              : 'Sign in to continue to Trytracker'}
           </p>
         </div>
 
-        <div className="flex gap-2 rounded-lg border border-border bg-sidebar/40 p-1">
+        <div className="flex gap-2 rounded-md border border-border p-1">
           <button
             type="button"
-            className={`flex-1 rounded-md py-2 text-sm font-medium transition-colors ${
+            className={`flex-1 rounded-sm py-2 text-sm font-medium transition-colors ${
               mode === 'signIn'
-                ? 'bg-background text-foreground shadow-sm'
+                ? 'bg-hover text-foreground'
                 : 'text-muted-foreground hover:text-foreground'
             }`}
             onClick={() => {
@@ -173,9 +178,9 @@ function LoginPage() {
           </button>
           <button
             type="button"
-            className={`flex-1 rounded-md py-2 text-sm font-medium transition-colors ${
+            className={`flex-1 rounded-sm py-2 text-sm font-medium transition-colors ${
               mode === 'signUp'
-                ? 'bg-background text-foreground shadow-sm'
+                ? 'bg-hover text-foreground'
                 : 'text-muted-foreground hover:text-foreground'
             }`}
             onClick={() => {

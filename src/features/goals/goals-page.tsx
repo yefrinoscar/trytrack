@@ -102,7 +102,7 @@ function GoalsView({
                 return (
                   <div
                     key={goal.id}
-                    className="rounded-2xl border border-border bg-muted px-4 py-4"
+                    className="rounded-lg border border-border bg-muted px-4 py-4"
                   >
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                       <div>
@@ -138,7 +138,7 @@ function GoalsView({
                     </div>
                     <div className="mt-4 space-y-2">
                       <Progress value={progress} />
-                      <div className="flex items-center justify-between text-xs uppercase tracking-[0.12em] text-foreground-faint">
+                      <div className="flex items-center justify-between text-xs text-foreground-faint">
                         <span>{progress.toFixed(0)}% funded</span>
                         <span>
                           {formatCurrency(
@@ -153,7 +153,7 @@ function GoalsView({
                 )
               })
             ) : (
-              <div className="rounded-2xl border border-dashed border-border px-4 py-10 text-center text-base text-muted-foreground">
+              <div className="rounded-lg border border-dashed border-border px-4 py-10 text-center text-base text-muted-foreground">
                 Add a goal to start tracking its progress here.
               </div>
             )}

@@ -35,7 +35,7 @@ function SettingsView({
     <main className="page-wrap px-4 pb-16">
       <section className="border-b border-border pb-8 pt-2">
         <div className="mt-3">
-          <h1 className="text-3xl font-semibold tracking-tight text-foreground sm:text-[2.7rem]">
+          <h1 className="text-foreground text-3xl font-medium tracking-tight sm:text-4xl">
             Configuration
           </h1>
         </div>
@@ -99,7 +99,7 @@ function SettingsView({
                       className={cn(
                         'touch-tall rounded-lg border px-3 py-2 text-sm font-medium transition disabled:pointer-events-none disabled:opacity-50',
                         enabled
-                          ? 'border-border-strong bg-popover text-foreground'
+                          ? 'border-border-strong bg-hover text-foreground'
                           : 'border-border bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground',
                       )}
                       onClick={() => {
@@ -173,7 +173,7 @@ function SettingsView({
                 </span>
               </label>
 
-              <div className="min-w-[180px] rounded-2xl border border-border bg-muted px-4 py-3">
+              <div className="min-w-[180px] rounded-lg border border-border bg-muted px-4 py-3">
                 <p className="eyebrow text-muted-foreground/80">Preview</p>
                 <p className="mt-2 text-2xl font-semibold tracking-tight text-foreground">
                   {formatCurrency(previewAmount, data.settings.currency)}
@@ -255,9 +255,9 @@ function SelectionOption({
     <button
       aria-pressed={active}
       className={cn(
-        'flex w-full items-start justify-between gap-4 rounded-2xl border px-4 py-4 text-left transition disabled:pointer-events-none disabled:opacity-60',
+        'flex w-full items-start justify-between gap-4 rounded-lg border px-4 py-4 text-left transition disabled:pointer-events-none disabled:opacity-60',
         active
-          ? 'border-border-strong bg-popover text-foreground'
+          ? 'border-border-strong bg-hover text-foreground'
           : 'border-border bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground',
       )}
       disabled={disabled}
@@ -265,7 +265,7 @@ function SelectionOption({
       onClick={onClick}
     >
       <div className="flex items-start gap-4">
-        <div className="grid h-11 w-11 place-items-center rounded-2xl border border-border bg-muted text-foreground">
+        <div className="grid h-11 w-11 place-items-center rounded-lg border border-border bg-muted text-foreground">
           <Icon className="h-4 w-4" />
         </div>
 
@@ -274,7 +274,7 @@ function SelectionOption({
             <p className="text-sm font-semibold tracking-tight text-foreground">
               {title}
             </p>
-            <span className="text-xs uppercase tracking-[0.14em] text-muted-foreground/80">
+            <span className="text-xs text-muted-foreground/80">
               {active ? 'Selected' : 'Available'}
             </span>
           </div>
@@ -288,7 +288,7 @@ function SelectionOption({
         className={cn(
           'mt-1 h-4 w-4 rounded-full border',
           active
-            ? 'border-primary bg-primary shadow-[0_0_0_4px_var(--ring)]'
+            ? 'border-primary bg-primary '
             : 'border-border-strong bg-transparent',
         )}
       />

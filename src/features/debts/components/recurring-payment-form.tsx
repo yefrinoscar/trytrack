@@ -192,9 +192,7 @@ export function RecurringPaymentEditor({
       </div>
 
       <div className="space-y-2">
-        <p className="text-xs font-medium uppercase tracking-[0.14em] text-foreground-faint">
-          Amount
-        </p>
+        <p className="text-xs font-medium text-foreground-faint">Amount</p>
         <div className="flex items-baseline gap-2">
           {currencies.length > 1 && (
             <div className="inline-flex shrink-0 items-center rounded-full border border-border bg-card p-0.5">
@@ -243,9 +241,7 @@ export function RecurringPaymentEditor({
       </div>
 
       <div className="space-y-3">
-        <p className="text-xs font-medium uppercase tracking-[0.14em] text-foreground-faint">
-          Schedule
-        </p>
+        <p className="text-xs font-medium text-foreground-faint">Schedule</p>
         <Calendar
           mode="single"
           month={calendarMonth}

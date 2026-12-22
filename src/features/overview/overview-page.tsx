@@ -119,7 +119,7 @@ function OverviewView({ data }: { data: DashboardData }) {
 
       {debtMonthlyTotals.length ? (
         <section className="mt-3 rounded-xl border border-border bg-card px-3 py-2 text-xs text-muted-foreground">
-          <span className="mr-2 uppercase tracking-[0.12em] text-foreground-faint">
+          <span className="mr-2 text-foreground-faint">
             Monthly debt payments:
           </span>
           {debtMonthlyTotals
@@ -141,7 +141,7 @@ function OverviewView({ data }: { data: DashboardData }) {
             />
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="rounded-2xl border border-border bg-muted px-4 py-3">
+            <div className="rounded-lg border border-border bg-muted px-4 py-3">
               <div className="flex items-start justify-between gap-4">
                 <div>
                   <p className="eyebrow text-foreground-faint">Next debt due</p>
@@ -160,7 +160,7 @@ function OverviewView({ data }: { data: DashboardData }) {
               </div>
             </div>
 
-            <div className="rounded-2xl border border-border bg-muted px-4 py-3">
+            <div className="rounded-lg border border-border bg-muted px-4 py-3">
               <div className="flex items-start justify-between gap-4">
                 <div>
                   <p className="eyebrow text-foreground-faint">
@@ -183,7 +183,7 @@ function OverviewView({ data }: { data: DashboardData }) {
               </div>
             </div>
 
-            <div className="rounded-2xl border border-border bg-muted px-4 py-3">
+            <div className="rounded-lg border border-border bg-muted px-4 py-3">
               <div className="flex items-start justify-between gap-4">
                 <div>
                   <p className="eyebrow text-foreground-faint">

@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import {
+  Columns3,
   CircleDollarSign,
-  Landmark,
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
@@ -22,7 +22,7 @@ import { cn } from '#/lib/utils'
 import { BrandLogo } from './brand-logo'
 
 const navItems = [
-  { to: '/debts', label: 'Debt', icon: Landmark, disabled: false },
+  { to: '/debts', label: 'Month', icon: Columns3, disabled: false },
   { to: '/incomes', label: 'Income', icon: CircleDollarSign, disabled: true },
   { to: '/investments', label: 'Invest', icon: TrendingUp, disabled: true },
   { to: '/goals', label: 'Goals', icon: Target, disabled: true },
@@ -62,24 +62,24 @@ function getInitials(value: string) {
 }
 
 const avatarClassName =
-  'flex size-11 shrink-0 items-center justify-center rounded-2xl border border-border bg-[radial-gradient(circle_at_top,color-mix(in_srgb,var(--accent)_24%,transparent),transparent_68%),color-mix(in_srgb,var(--surface-muted)_82%,var(--panel))] text-sm font-semibold tracking-[0.16em] text-foreground'
+  'flex size-9 shrink-0 items-center justify-center rounded-md border border-border bg-hover text-xs font-semibold text-foreground'
 
 const accountMenuContentClassName =
-  'w-52 rounded-2xl border-border bg-[color-mix(in_srgb,var(--popover)_92%,black)] p-1.5 shadow-[0_18px_48px_rgba(0,0,0,0.22)]'
+  'w-52 rounded-lg border-border bg-popover p-1.5 shadow-lg'
 
 /** Shared so the phone avatar and the desktop card offer the same items. */
 function AccountMenuItems({ onSignOut }: { onSignOut: () => void }) {
   return (
     <>
       <DropdownMenuItem asChild>
-        <Link to="/settings" className="cursor-pointer rounded-xl">
+        <Link to="/settings" className="cursor-pointer rounded-md">
           <Settings className="h-4 w-4" />
           Configuration
         </Link>
       </DropdownMenuItem>
       <DropdownMenuSeparator className="bg-border/80" />
       <DropdownMenuItem
-        className="cursor-pointer rounded-xl text-danger focus:bg-[color-mix(in_srgb,var(--danger)_12%,var(--popover))] focus:text-danger"
+        className="cursor-pointer rounded-md text-danger focus:bg-[color-mix(in_srgb,var(--danger)_12%,var(--popover))] focus:text-danger"
         onClick={onSignOut}
       >
         <LogOut className="h-4 w-4" />
@@ -130,12 +130,7 @@ export default function Header({
     >
       <div className="px-3 py-2 sm:px-5 lg:p-0">
         <div className={cn('flex flex-col', isCollapsed ? 'gap-2' : 'gap-4')}>
-          <div
-            className={cn(
-              'bg-sidebar relative lg:rounded-lg lg:pb-5 lg:pt-5',
-              isCollapsed ? 'lg:px-2 lg:pt-4' : 'lg:px-4',
-            )}
-          >
+          <div className={cn('bg-sidebar relative', isCollapsed && 'lg:px-2')}>
             <div
               className={cn(
                 'flex items-center gap-3',
@@ -167,8 +162,8 @@ export default function Header({
               {isCollapsed ? (
                 <Link
                   to="/debts"
-                  className="hidden lg:inline-flex h-9 w-9 items-center justify-center rounded-xl border border-border-strong bg-[linear-gradient(180deg,var(--panel),var(--sidebar))] shadow-sm"
-                  title="Go to debts"
+                  className="hidden lg:inline-flex h-9 w-9 items-center justify-center rounded-md"
+                  title="Go to your month"
                 >
                   <img
                     alt=""
@@ -236,7 +231,7 @@ export default function Header({
                     <button
                       type="button"
                       aria-label={`Account menu for ${displayName}`}
-                      className="ml-auto flex size-10 shrink-0 items-center justify-center rounded-full border border-border bg-[radial-gradient(circle_at_top,color-mix(in_srgb,var(--accent)_24%,transparent),transparent_68%),color-mix(in_srgb,var(--surface-muted)_82%,var(--panel))] text-xs font-semibold tracking-[0.12em] text-foreground lg:hidden"
+                      className="ml-auto flex size-10 shrink-0 items-center justify-center rounded-full border border-border bg-hover text-xs font-semibold text-foreground lg:hidden"
                     >
                       {initials}
                     </button>
@@ -258,7 +253,7 @@ export default function Header({
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                className="hidden lg:mx-auto lg:flex mt-3 rounded-xl border border-border bg-sidebar hover:bg-muted shadow-sm"
+                className="hidden lg:mx-auto lg:flex mt-3 rounded-md "
                 aria-label="Expand menu"
                 title="Expand menu"
                 onClick={onToggleCollapsed}
@@ -277,7 +272,7 @@ export default function Header({
                 {navItems.map((item) => {
                   const Icon = item.icon
                   const collapsedLinkClassName = isCollapsed
-                    ? 'lg:size-12 lg:p-0 lg:justify-center lg:rounded-xl'
+                    ? 'lg:size-12 lg:p-0 lg:justify-center lg:rounded-md'
                     : ''
 
                   return item.disabled ? (
@@ -304,7 +299,7 @@ export default function Header({
                       activeProps={{
                         className: `sidebar-link sidebar-link-active ${
                           isCollapsed
-                            ? 'lg:after:absolute lg:after:bottom-0.5 lg:after:left-1/2 lg:after:-translate-x-1/2 lg:after:h-1 lg:after:w-1 lg:after:rounded-full lg:after:bg-accent'
+                            ? 'lg:after:absolute lg:after:bottom-0.5 lg:after:left-1/2 lg:after:-translate-x-1/2 lg:after:h-1 lg:after:w-1 lg:after:rounded-full lg:after:bg-foreground'
                             : ''
                         }`,
                       }}
@@ -323,15 +318,13 @@ export default function Header({
           {session?.user ? (
             <div
               className={cn(
-                'relative hidden overflow-hidden rounded-[1.35rem] border border-border bg-[linear-gradient(180deg,color-mix(in_srgb,var(--panel-elevated)_84%,transparent),color-mix(in_srgb,var(--sidebar)_92%,black))] shadow-[0_18px_48px_rgba(0,0,0,0.18)] lg:block',
-                isCollapsed ? 'p-1.5 lg:mx-auto' : 'p-4',
+                'border-border hidden border-t lg:block',
+                isCollapsed ? 'pt-3 lg:mx-auto' : 'pt-4',
               )}
             >
-              <div className="pointer-events-none absolute inset-x-4 top-0 h-px bg-[linear-gradient(90deg,transparent,color-mix(in_srgb,var(--accent)_32%,transparent),transparent)]" />
-
               <div
                 className={cn(
-                  'flex items-start',
+                  'flex items-center',
                   isCollapsed ? 'flex-col items-center gap-2' : 'gap-3',
                 )}
               >

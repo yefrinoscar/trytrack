@@ -73,10 +73,10 @@ function LoadingState() {
       <div className="animate-pulse space-y-4">
         <div className="h-8 w-32 rounded-md bg-card" />
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1.55fr)_300px]">
-          <div className="h-[320px] rounded-[1.5rem] border border-border bg-card" />
-          <div className="h-[320px] rounded-[1.5rem] border border-border bg-card" />
+          <div className="h-[320px] rounded-lg border border-border bg-card" />
+          <div className="h-[320px] rounded-lg border border-border bg-card" />
         </div>
-        <div className="rounded-[1.5rem] border border-border bg-card p-5">
+        <div className="rounded-lg border border-border bg-card p-5">
           <div className="space-y-3">
             {Array.from({ length: 5 }).map((_, index) => (
               <div key={index} className="h-14 rounded-xl bg-muted" />
@@ -100,7 +100,7 @@ export function PageIntro({
   meta: { label: string; value: string }[]
 }) {
   return (
-    <section className="relative overflow-hidden rounded-[1.5rem] border border-border bg-card px-6 py-6 sm:px-8 sm:py-8">
+    <section className="relative overflow-hidden rounded-lg border border-border bg-card px-6 py-6 sm:px-8 sm:py-8">
       <div className="absolute inset-x-0 top-0 h-px bg-[linear-gradient(90deg,transparent,var(--border-strong),transparent)]" />
       <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
         <div className="max-w-3xl">
@@ -116,7 +116,7 @@ export function PageIntro({
           {meta.map((item) => (
             <div
               key={item.label}
-              className="rounded-2xl border border-border bg-muted px-3 py-3"
+              className="rounded-lg border border-border bg-muted px-3 py-3"
             >
               <p className="eyebrow text-foreground-faint">{item.label}</p>
               <p className="mt-1.5 text-base font-semibold tracking-tight text-foreground sm:text-base">
@@ -146,7 +146,7 @@ export function MetricCard({
       <CardContent className="flex h-full flex-col gap-3 p-4">
         <div className="flex items-center justify-between gap-3">
           <p className="eyebrow text-foreground-faint">{title}</p>
-          <div className="grid h-10 w-10 place-items-center rounded-2xl border border-border bg-muted text-foreground">
+          <div className="grid h-10 w-10 place-items-center rounded-lg border border-border bg-muted text-foreground">
             <Icon className="h-4.5 w-4.5" />
           </div>
         </div>
@@ -336,9 +336,7 @@ export function QuickLinkCard({
         <p className="text-base leading-6 text-muted-foreground">{note}</p>
         <Separator className="my-4" />
         <div className="flex items-center justify-between gap-3">
-          <p className="text-xs tracking-[0.12em] uppercase text-foreground-faint">
-            {summary}
-          </p>
+          <p className="text-xs text-foreground-faint">{summary}</p>
           <Link
             className="inline-flex items-center gap-2 text-base font-medium text-foreground no-underline"
             to={href}
