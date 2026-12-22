@@ -46,6 +46,19 @@ type RootRouteContext = MyRouterContext & {
 
 const SIDEBAR_COLLAPSED_STORAGE_KEY = 'trytrack:sidebar-collapsed'
 
+/**
+ * Pages reachable without signing in. They bring their own layout, so they
+ * render without the app sidebar.
+ */
+const PUBLIC_ROUTES = [
+  '/',
+  '/login',
+  '/forgot-password',
+  '/reset-password',
+  '/privacy',
+  '/terms',
+]
+
 export const Route = createRootRouteWithContext<MyRouterContext>()({
   head: () => ({
     meta: [
@@ -81,15 +94,7 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
     const auth = await getAuth()
     const isAuthenticated = auth.isAuthenticated
 
-    const publicRoutes = [
-      '/',
-      '/login',
-      '/forgot-password',
-      '/reset-password',
-      '/privacy',
-      '/terms',
-    ]
-    const isPublicRoute = publicRoutes.includes(pathname)
+    const isPublicRoute = PUBLIC_ROUTES.includes(pathname)
 
     if (isPublicRoute) {
       // Signed-in visitors skip the marketing page and go straight to the app.
@@ -122,8 +127,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
 
   const routeCtx = useRouteContext({ from: Route.id }) as RootRouteContext
   const { queryClient } = routeCtx
-  const authLayoutRoutes = ['/login', '/forgot-password', '/reset-password']
-  const isAuthLayout = authLayoutRoutes.includes(pathname)
+  const isStandalonePage = PUBLIC_ROUTES.includes(pathname)
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false)
 
   useEffect(() => {
@@ -151,7 +155,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
       <body className="font-sans antialiased [overflow-wrap:anywhere]">
         <QueryClientProvider client={queryClient}>
           <DashboardAppearanceSync />
-          {isAuthLayout ? (
+          {isStandalonePage ? (
             <div className="bg-background flex min-h-screen flex-col">
               {children}
             </div>

@@ -162,15 +162,18 @@ body {
   color: var(--selection-text);
 }
 
-a {
-  color: inherit;
-  text-decoration-color: rgba(95, 90, 82, 0.3);
-  text-decoration-thickness: 1px;
-  text-underline-offset: 2px;
-}
+/* Layered so text colour utilities win, e.g. on buttons rendered as links. */
+@layer base {
+  a {
+    color: inherit;
+    text-decoration-color: rgba(95, 90, 82, 0.3);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 2px;
+  }
 
-a:hover {
-  color: var(--foreground);
+  a:hover {
+    color: var(--foreground);
+  }
 }
 
 code {
