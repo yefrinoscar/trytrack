@@ -97,6 +97,19 @@ export async function remove(args: { id: string }) {
 /* Paid / unpaid tracking, one check per payment per month              */
 /* ------------------------------------------------------------------ */
 
+/** Every check of one account, so the page can show any month. */
+export async function listAllChecks(args: { userId: string }) {
+  await requireOwnUserId(args.userId)
+
+  const db = await getDb()
+  const rows = await db
+    .select()
+    .from(recurringPaymentChecks)
+    .where(eq(recurringPaymentChecks.userId, args.userId))
+
+  return rows.map(toDoc)
+}
+
 /** Checks recorded for one account in a month, as `YYYY-MM`. */
 export async function listChecks(args: { userId: string; month: string }) {
   await requireOwnUserId(args.userId)

@@ -120,8 +120,7 @@ export function putRecurringPaymentCheck(
 
 /**
  * Mirrors the server's `setCheck`: a repeated state is a no-op, and a new check
- * stores the payment's current amount and today's UTC date. The dashboard only
- * holds the current month, so other months are left alone.
+ * stores the payment's current amount and today's UTC date.
  */
 export function toggleRecurringPaymentCheck(
   data: DashboardData,
@@ -129,10 +128,6 @@ export function toggleRecurringPaymentCheck(
   { checkId, now }: { checkId: string; now: Date },
 ): DashboardData {
   const today = now.toISOString().slice(0, 10)
-
-  if (month !== today.slice(0, 7)) {
-    return data
-  }
 
   if (!paid) {
     return putRecurringPaymentCheck(data, id, month, undefined)

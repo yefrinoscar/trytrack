@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { CalendarDays, Columns3 } from 'lucide-react'
+import { CalendarDays, ChevronLeft, ChevronRight, Columns3 } from 'lucide-react'
 import { useState } from 'react'
 import {
   KIND_COLOR,
@@ -8,7 +8,9 @@ import {
   StatusMark,
 } from '@/components/month-grid'
 import type { KindFilter } from '@/components/month-grid'
+import { Button } from '@/components/ui/button'
 import { formatCurrency } from '@/lib/finance'
+import { formatMonth } from '@/lib/month-format'
 import { sumByCurrency } from '@/lib/month-calendar'
 import type {
   CalendarEntry,
@@ -32,17 +34,24 @@ const FILTER_LABELS: Record<KindFilter, string> = {
   expense: 'Expenses',
 }
 
-/** Month name, what already left and what is still due, and the view switch. */
+/** The month everything on the page is about, and the view switch. */
 export function MonthHeader({
   month,
   filter,
   fallbackCurrency,
   view,
+  onPrevious,
+  onNext,
+  onCurrent,
 }: {
   month: MonthOutflow
   filter: KindFilter
   fallbackCurrency: string
   view: DebtsViewMode
+  onPrevious?: () => void
+  onNext?: () => void
+  /** Goes back to the current month; missing when it is the one shown. */
+  onCurrent?: () => void
 }) {
   const shown = month.entries.filter(
     (entry) => filter === 'all' || entry.kind === filter,
@@ -52,27 +61,60 @@ export function MonthHeader({
   return (
     <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4 pb-5">
       <div>
-        <h1 className="text-3xl font-medium tracking-tight sm:text-4xl">
-          {getMonthName(month)}
-        </h1>
-        <dl className="mt-4 flex flex-wrap gap-x-8 gap-y-3">
-          <Total
-            currency={currency}
-            label="Already out"
-            status="out"
-            totals={sumByCurrency(
-              shown.filter((entry) => entry.status === 'out'),
-            )}
-          />
-          <Total
-            currency={currency}
-            label="Still to go out"
-            status="due"
-            totals={sumByCurrency(
-              shown.filter((entry) => entry.status === 'due'),
-            )}
-          />
-        </dl>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <h1
+            aria-live="polite"
+            className="text-3xl font-medium tracking-tight sm:text-4xl"
+          >
+            {formatMonth(month.monthKey)}
+          </h1>
+          <div className="flex items-center gap-1">
+            <Button
+              aria-label="Previous month"
+              disabled={!onPrevious}
+              size="icon"
+              variant="outline"
+              onClick={onPrevious}
+            >
+              <ChevronLeft />
+            </Button>
+            <Button
+              aria-label="Next month"
+              disabled={!onNext}
+              size="icon"
+              variant="outline"
+              onClick={onNext}
+            >
+              <ChevronRight />
+            </Button>
+            {onCurrent ? (
+              <Button variant="ghost" onClick={onCurrent}>
+                This month
+              </Button>
+            ) : null}
+          </div>
+        </div>
+        {/* The columns view opens with the forecast, which has these sums. */}
+        {view === 'calendar' ? (
+          <dl className="mt-4 flex flex-wrap gap-x-8 gap-y-3">
+            <Total
+              currency={currency}
+              label="Already out"
+              status="out"
+              totals={sumByCurrency(
+                shown.filter((entry) => entry.status === 'out'),
+              )}
+            />
+            <Total
+              currency={currency}
+              label={onCurrent ? 'Not marked paid' : 'Still to go out'}
+              status="due"
+              totals={sumByCurrency(
+                shown.filter((entry) => entry.status === 'due'),
+              )}
+            />
+          </dl>
+        ) : null}
       </div>
       <nav
         aria-label="View"
@@ -114,11 +156,13 @@ function getPrimaryCurrency(month: MonthOutflow, fallback: string) {
 /** The month day by day, with what is still to pay next to it. */
 export function MonthCalendarView({
   month,
+  isCurrent,
   filter,
   fallbackCurrency,
   onFilterChange,
 }: {
   month: MonthOutflow
+  isCurrent: boolean
   filter: KindFilter
   fallbackCurrency: string
   onFilterChange: (filter: KindFilter) => void
@@ -166,7 +210,7 @@ export function MonthCalendarView({
             leadingBlanks={month.leadingBlanks}
             primaryCurrency={primaryCurrency}
             selectedDay={selectedDay}
-            today={month.today}
+            today={isCurrent ? month.today : 0}
             todayLabel="today"
             weekdays={WEEKDAYS}
             onSelectDay={(day) =>
@@ -196,7 +240,9 @@ export function MonthCalendarView({
           <div className="flex min-h-8 items-center justify-between gap-3">
             <h2 className="font-medium">
               {selectedDay === null
-                ? 'Still to pay'
+                ? isCurrent
+                  ? 'Still to pay'
+                  : 'Not marked paid'
                 : `${monthName} ${selectedDay}`}
             </h2>
             {selectedDay === null ? null : (
@@ -222,7 +268,9 @@ export function MonthCalendarView({
           ) : (
             <p className="text-muted-foreground border-border mt-1 border-t py-3 text-sm">
               {selectedDay === null
-                ? 'Nothing left to pay this month.'
+                ? isCurrent
+                  ? 'Nothing left to pay this month.'
+                  : 'Everything is marked as paid.'
                 : 'Nothing on this day.'}
             </p>
           )}

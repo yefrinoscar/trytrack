@@ -1,6 +1,6 @@
 import { getInstallmentOverviewForUser, listByUser as listDebts } from './debts'
 import { listByUser as listExpenses, listPendingEmailImports } from './expenses'
-import { listByUser as listRecurring, listChecks } from './recurringPayments'
+import { listAllChecks, listByUser as listRecurring } from './recurringPayments'
 import { ensureSessionUser } from './users'
 
 /**
@@ -17,7 +17,6 @@ export async function bootstrap() {
     return null
   }
   const userId = appUser._id
-  const month = new Date().toISOString().slice(0, 7)
 
   const [
     debts,
@@ -32,7 +31,7 @@ export async function bootstrap() {
     listExpenses({ userId }),
     listRecurring({ userId }),
     listPendingEmailImports(),
-    listChecks({ userId, month }),
+    listAllChecks({ userId }),
   ])
   return {
     user: appUser,
