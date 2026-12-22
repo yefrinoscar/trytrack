@@ -189,9 +189,7 @@ function PlanMetric({
 }) {
   return (
     <div className="min-w-0">
-      <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-foreground-faint">
-        {label}
-      </p>
+      <p className="text-xs font-semibold text-foreground-faint">{label}</p>
       <p
         className={`mt-1 font-mono text-sm ${
           muted ? 'text-muted-foreground' : 'text-foreground'

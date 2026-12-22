@@ -23,6 +23,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { ColumnHeader } from './column-header'
 import { RecurringPaymentEditor } from './recurring-payment-form'
 import {
   AnimatedCurrencyValue,
@@ -34,6 +35,7 @@ import type {
   RecurringPayment,
   RecurringPaymentCheck,
 } from '@/lib/finance'
+import { sumByCurrency } from '@/lib/month-calendar'
 import { detectRecurringMatches } from '@/lib/recurring-match'
 import { useRecurringPaymentsColumn } from '../hooks/use-recurring-payments-column'
 import { recurringPaymentToDraft } from '../utils/recurring-payment-draft'
@@ -100,6 +102,19 @@ export function RecurringPaymentsColumn({
     enabledCurrencies,
   })
 
+  const perMonth = useMemo(
+    () =>
+      sumByCurrency(
+        recurringPayments
+          .filter((payment) => payment.status === 'active')
+          .map((payment) => ({
+            amount: payment.amount,
+            currency: payment.currency.toUpperCase(),
+          })),
+      ),
+    [recurringPayments],
+  )
+
   const sortedRecurringPayments = useMemo(
     () => sortByDateAscending(recurringPayments, (item) => item.startDate),
     [recurringPayments],
@@ -159,22 +174,14 @@ export function RecurringPaymentsColumn({
   }, [sortedRecurringPayments])
 
   return (
-    <div className="w-full rounded-[1.1rem] border border-border bg-card p-3 sm:p-3.5">
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <div>
-          <p className="eyebrow">Recurring Payments</p>
-          <h2 className="mt-1 text-base font-semibold tracking-tight text-foreground">
-            Monthly subscriptions
-          </h2>
-        </div>
-        <button
-          type="button"
-          className="touch-tall inline-flex h-8 items-center justify-center rounded-md border border-border px-3 text-sm font-medium transition hover:bg-muted"
-          onClick={showCreateForm ? closeCreateForm : openCreateForm}
-        >
-          {showCreateForm ? 'Close' : 'New'}
-        </button>
-      </div>
+    <div className="w-full">
+      <ColumnHeader
+        actionLabel="Add payment"
+        perMonth={perMonth}
+        title="Fixed payments"
+        usdPenRate={usdPenRate}
+        onAction={openCreateForm}
+      />
 
       {recurringPaymentSections.length ? (
         <div className="space-y-4">
@@ -187,7 +194,7 @@ export function RecurringPaymentsColumn({
                       {section.title}
                     </h3>
                     <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] ${section.labelClassName}`}
+                      className={`rounded-[5px] px-1.5 py-0.5 text-xs font-medium ${section.labelClassName}`}
                     >
                       {section.items.length}
                     </span>
@@ -198,7 +205,7 @@ export function RecurringPaymentsColumn({
                 </div>
               </div>
 
-              <div className="space-y-2">
+              <div className="border-border border-b">
                 {section.items.map((payment) => {
                   const now = new Date()
                   const dueDayNum = payment.dueDay ?? 1
@@ -207,43 +214,45 @@ export function RecurringPaymentsColumn({
                     now.getMonth(),
                     dueDayNum,
                   )
-                  if (nextDueDate < now) {
-                    nextDueDate.setMonth(nextDueDate.getMonth() + 1)
-                  }
-                  const pMonth = nextDueDate
-                    .toLocaleString('en', { month: 'short' })
-                    .toUpperCase()
                   const pDay = dueDayNum
                   const isPaused = payment.status === 'paused'
                   const isCancelled = payment.status === 'cancelled'
                   const manualPaid = manuallyPaidIds.has(payment.id)
                   const detected = detectedMatches.get(payment.id) ?? null
                   const isPaid = manualPaid || Boolean(detected)
+                  // Unpaid stays on this month's date even when it is late, so
+                  // the row agrees with the calendar.
+                  if (isPaid) {
+                    nextDueDate.setMonth(nextDueDate.getMonth() + 1)
+                  }
+                  const pMonth = nextDueDate.toLocaleString('en', {
+                    month: 'short',
+                  })
                   const paidHint = manualPaid
                     ? `Marked paid for ${currentMonth}`
                     : detected
                       ? `Paid · matched "${detected.expense.description}" on ${detected.expense.spentAt}`
                       : `Mark ${currentMonth} as paid`
-                  const paymentCardClassName = isCancelled
-                    ? 'bg-[color-mix(in_srgb,var(--danger)_7%,var(--surface-muted))] opacity-55 hover:bg-[color-mix(in_srgb,var(--danger)_10%,var(--surface-muted))] hover:opacity-70'
+                  const rowClassName = isCancelled
+                    ? 'opacity-55 hover:opacity-80'
                     : isPaused
-                      ? 'bg-[color-mix(in_srgb,var(--warning)_10%,var(--surface-muted))] opacity-85 hover:bg-[color-mix(in_srgb,var(--warning)_14%,var(--surface-muted))] hover:opacity-100'
-                      : 'bg-muted hover:bg-popover'
-                  const paymentDateClassName = isCancelled
-                    ? 'bg-[color-mix(in_srgb,var(--danger)_12%,var(--panel))]'
-                    : isPaused
-                      ? 'bg-[color-mix(in_srgb,var(--warning)_16%,var(--panel))]'
-                      : 'bg-[color-mix(in_srgb,var(--success)_16%,var(--panel))]'
-                  const paymentMonthClassName = isCancelled
-                    ? 'text-danger'
-                    : isPaused
-                      ? 'text-warning'
-                      : 'text-success'
+                      ? 'opacity-75 hover:opacity-100'
+                      : ''
+                  const isLate =
+                    payment.status === 'active' &&
+                    !isPaid &&
+                    dueDayNum < now.getDate()
+                  const paymentMonthClassName =
+                    isCancelled || isLate
+                      ? 'text-danger'
+                      : isPaused
+                        ? 'text-warning'
+                        : 'text-kind-fixed'
 
                   return (
                     <div
                       key={payment.id}
-                      className={`cursor-pointer rounded-lg p-2.5 transition-colors ${paymentCardClassName}`}
+                      className={`border-border hover:bg-hover focus-visible:outline-foreground cursor-pointer border-t py-3 transition-colors focus-visible:outline-2 ${rowClassName}`}
                       onClick={() => openEditForm(payment.id)}
                       onKeyDown={(event) => {
                         if (event.key === 'Enter' || event.key === ' ') {
@@ -255,15 +264,11 @@ export function RecurringPaymentsColumn({
                       tabIndex={0}
                     >
                       <div className="flex items-center gap-3">
-                        <div
-                          className={`flex min-w-[44px] flex-col items-center justify-center rounded-lg px-2 py-1.5 ${paymentDateClassName}`}
-                        >
-                          <span
-                            className={`text-[9px] font-semibold uppercase tracking-wider ${paymentMonthClassName}`}
-                          >
+                        <div className="flex w-10 shrink-0 flex-col items-start">
+                          <span className={`text-xs ${paymentMonthClassName}`}>
                             {pMonth}
                           </span>
-                          <span className="text-lg font-bold leading-tight text-foreground">
+                          <span className="text-foreground font-mono text-lg leading-tight font-medium">
                             {pDay}
                           </span>
                         </div>
@@ -273,14 +278,17 @@ export function RecurringPaymentsColumn({
                           </p>
                           <p className="mt-0.5 text-xs text-foreground-faint">
                             {payment.category}
+                            {isLate ? (
+                              <span className="text-danger"> · Late</span>
+                            ) : null}
                           </p>
                         </div>
                         <AnimatedCurrencyValue
-                          className={`self-center font-mono text-base ${
+                          className={`self-center font-mono text-sm ${
                             isCancelled
                               ? 'text-muted-foreground'
                               : isPaid
-                                ? 'text-muted-foreground line-through'
+                                ? 'text-muted-foreground'
                                 : 'text-foreground'
                           }`}
                           currency={payment.currency}
@@ -390,16 +398,10 @@ export function RecurringPaymentsColumn({
           ))}
         </div>
       ) : (
-        <div className="space-y-2">
-          <div className="rounded-lg bg-muted p-3">
-            <p className="text-xs text-foreground-faint">
-              No recurring payments added yet.
-            </p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Click New to register your subscriptions and monthly bills.
-            </p>
-          </div>
-        </div>
+        <p className="border-border text-muted-foreground border-t py-4 text-sm">
+          No fixed payments yet. Add rent, internet or subscriptions so they
+          count from day one.
+        </p>
       )}
 
       {editingPayment ? (

@@ -106,9 +106,7 @@ export function DebtEditor({
         />
 
         <div className="mt-1 flex items-center gap-2">
-          <span className="text-xs uppercase tracking-[0.12em] text-foreground-faint">
-            Lender
-          </span>
+          <span className="text-xs text-foreground-faint">Lender</span>
           <input
             type="text"
             placeholder="Lender"
@@ -182,9 +180,7 @@ export function DebtEditor({
       </div>
 
       <div className="space-y-3 pt-3">
-        <p className="text-xs font-medium uppercase tracking-[0.14em] text-foreground-faint">
-          Quick edit
-        </p>
+        <p className="text-xs font-medium text-foreground-faint">Quick edit</p>
         <DebtQuickEditControls
           currency={draft.currency}
           dueDate={draft.dueDate}
@@ -228,7 +224,7 @@ export function DebtEditor({
 const chipClassName =
   'inline-flex h-7 w-full min-w-0 items-center rounded-md border border-border bg-card px-2 text-xs transition-colors hover:border-[color-mix(in_srgb,var(--warning)_35%,var(--border))] hover:bg-[color-mix(in_srgb,var(--warning)_10%,transparent)] sm:w-[7.75rem]'
 const chipSelectClassName =
-  'h-6 w-full min-w-0 border-0 bg-transparent px-0 py-0 pr-5 text-xs font-medium shadow-none [&_svg]:h-3.5 [&_svg]:w-3.5'
+  'whitespace-nowrap h-6 w-full min-w-0 border-0 bg-transparent px-0 py-0 pr-5 text-xs font-medium shadow-none [&_svg]:h-3.5 [&_svg]:w-3.5'
 
 const DebtQuickEditControls = memo(function DebtQuickEditControls({
   currency,
@@ -279,7 +275,7 @@ const DebtQuickEditControls = memo(function DebtQuickEditControls({
         >
           {INSTALLMENT_COUNT_OPTIONS.map((installments) => (
             <option key={installments} value={installments}>
-              {installments} installments
+              {`${installments} ${installments === 1 ? 'installment' : 'installments'}`}
             </option>
           ))}
         </Select>
@@ -288,7 +284,7 @@ const DebtQuickEditControls = memo(function DebtQuickEditControls({
       <div className={`${chipClassName} gap-2`}>
         <BadgeDollarSign className="h-3 w-3 shrink-0 text-foreground-faint" />
         <Select
-          className={`${chipSelectClassName} uppercase`}
+          className={`${chipSelectClassName} `}
           value={currency}
           onChange={(event) => onCommit('currency', event.currentTarget.value)}
         >

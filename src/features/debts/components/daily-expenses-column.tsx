@@ -335,25 +335,7 @@ function getCurrentMonthInfo() {
   }
 }
 
-function getOptimisticEmailExpenseIds(expenses: Expense[]) {
-  return new Set(
-    expenses
-      .map((expense) =>
-        expense.id.startsWith('expense-email-')
-          ? expense.id.replace('expense-', '')
-          : null,
-      )
-      .filter((id): id is string => Boolean(id)),
-  )
-}
-
-function ExpenseCategoryChart({
-  emailExpenseImports,
-  expenses,
-}: {
-  emailExpenseImports: EmailExpenseImport[]
-  expenses: Expense[]
-}) {
+function ExpenseCategoryChart({ expenses }: { expenses: Expense[] }) {
   const monthKey = todayKey().slice(0, 7)
   const { currency, rows, total } = useMemo(() => {
     const categories = new Map<
@@ -394,25 +376,6 @@ function ExpenseCategoryChart({
       addCategory(category, expense.currency, expense.amount)
     }
 
-    const optimisticEmailExpenseIds = getOptimisticEmailExpenseIds(expenses)
-
-    for (const item of emailExpenseImports) {
-      if (
-        typeof item.amount !== 'number' ||
-        !item.currency ||
-        !item.spentAt?.startsWith(monthKey) ||
-        optimisticEmailExpenseIds.has(item.id)
-      ) {
-        continue
-      }
-
-      addCategory(
-        isMissingCategory(item) ? 'Needs category' : item.category!.trim(),
-        item.currency,
-        item.amount,
-      )
-    }
-
     const selectedCurrency =
       [...currencyTotals.entries()].sort(
         (left, right) => right[1] - left[1],
@@ -438,15 +401,13 @@ function ExpenseCategoryChart({
       rows: visibleRows,
       total: rankedRows.reduce((sum, row) => sum + row.total, 0),
     }
-  }, [emailExpenseImports, expenses, monthKey])
+  }, [expenses, monthKey])
   const topCategory = rows[0] ?? null
 
   if (!rows.length) {
     return (
-      <div className="mt-3 rounded-lg border border-dashed border-border bg-muted p-3">
-        <p className="text-[0.68rem] font-medium uppercase tracking-[0.12em] text-foreground-faint">
-          Category chart
-        </p>
+      <div className="border-border mt-3 border-t pt-4">
+        <p className="text-xs font-medium text-foreground-faint">By category</p>
         <p className="mt-2 text-sm text-muted-foreground">
           No categorized spending this month.
         </p>
@@ -455,11 +416,11 @@ function ExpenseCategoryChart({
   }
 
   return (
-    <div className="mt-3 rounded-lg bg-muted p-3">
+    <div className="border-border mt-3 border-t pt-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[0.68rem] font-medium uppercase tracking-[0.12em] text-foreground-faint">
-            Category chart
+          <p className="text-xs font-medium text-foreground-faint">
+            By category
           </p>
           <p className="mt-1 truncate text-sm font-semibold text-foreground">
             {topCategory?.category ?? 'No category'}
@@ -469,16 +430,14 @@ function ExpenseCategoryChart({
           <p className="font-mono text-base font-semibold text-foreground">
             {formatCurrency(total, currency)}
           </p>
-          <p className="text-[0.68rem] text-muted-foreground">This month</p>
+          <p className="text-xs text-muted-foreground">This month</p>
         </div>
       </div>
 
-      <div className="mt-3 flex h-2 overflow-hidden rounded-full bg-card">
+      <div className="mt-3 flex h-2 overflow-hidden rounded-full bg-border">
         {rows.map((row, index) => {
           const color =
-            row.category === 'Needs category'
-              ? CATEGORY_CHART_COLORS[0]
-              : CATEGORY_CHART_COLORS[index % CATEGORY_CHART_COLORS.length]
+            CATEGORY_CHART_COLORS[index % CATEGORY_CHART_COLORS.length]
 
           return (
             <div
@@ -495,27 +454,17 @@ function ExpenseCategoryChart({
           <div key={row.category} className="grid gap-1">
             <div className="flex items-center justify-between gap-3">
               <div className="flex min-w-0 items-center gap-2">
-                <span className="font-mono text-[0.68rem] text-foreground-faint">
-                  {String(index + 1).padStart(2, '0')}
-                </span>
                 <span
                   className={`h-2 w-2 shrink-0 rounded-full ${
-                    row.category === 'Needs category'
-                      ? CATEGORY_CHART_COLORS[0].dot
-                      : CATEGORY_CHART_COLORS[
-                          index % CATEGORY_CHART_COLORS.length
-                        ].dot
+                    CATEGORY_CHART_COLORS[index % CATEGORY_CHART_COLORS.length]
+                      .dot
                   }`}
                 />
                 <span className="truncate text-xs text-foreground">
                   {row.category}
                 </span>
                 <span
-                  className={`shrink-0 rounded-full px-1.5 py-0.5 text-[0.62rem] ${
-                    row.category === 'Needs category'
-                      ? CATEGORY_CHART_COLORS[0].soft
-                      : 'bg-card text-muted-foreground'
-                  }`}
+                  className={`shrink-0 rounded-full px-1.5 py-0.5 text-xs ${'bg-card text-muted-foreground'}`}
                 >
                   {row.count}
                 </span>
@@ -524,19 +473,16 @@ function ExpenseCategoryChart({
                 <p className="font-mono text-xs text-foreground">
                   {formatCurrency(row.total, currency)}
                 </p>
-                <p className="text-[0.62rem] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   {Math.round((row.total / total) * 100)}%
                 </p>
               </div>
             </div>
-            <div className="ml-9 h-1.5 overflow-hidden rounded-full bg-card">
+            <div className="ml-4 h-1.5 overflow-hidden rounded-full bg-border">
               <div
                 className={`h-full rounded-full ${
-                  row.category === 'Needs category'
-                    ? CATEGORY_CHART_COLORS[0].bar
-                    : CATEGORY_CHART_COLORS[
-                        index % CATEGORY_CHART_COLORS.length
-                      ].bar
+                  CATEGORY_CHART_COLORS[index % CATEGORY_CHART_COLORS.length]
+                    .bar
                 }`}
                 style={{
                   width: `${Math.max((row.total / total) * 100, 4)}%`,
@@ -550,13 +496,7 @@ function ExpenseCategoryChart({
   )
 }
 
-function DailySpendChart({
-  emailExpenseImports,
-  expenses,
-}: {
-  emailExpenseImports: EmailExpenseImport[]
-  expenses: Expense[]
-}) {
+function DailySpendChart({ expenses }: { expenses: Expense[] }) {
   const { daysElapsed, monthKey } = getCurrentMonthInfo()
   const [hoveredDayKey, setHoveredDayKey] = useState<string | null>(null)
   const { average, currency, maxTotal, peakDay, rows, total } = useMemo(() => {
@@ -583,21 +523,6 @@ function DailySpendChart({
 
     for (const expense of expenses) {
       addSpend(expense.spentAt, expense.currency, expense.amount)
-    }
-
-    const optimisticEmailExpenseIds = getOptimisticEmailExpenseIds(expenses)
-
-    for (const item of emailExpenseImports) {
-      if (
-        typeof item.amount !== 'number' ||
-        !item.currency ||
-        !item.spentAt ||
-        optimisticEmailExpenseIds.has(item.id)
-      ) {
-        continue
-      }
-
-      addSpend(item.spentAt, item.currency, item.amount)
     }
 
     const selectedCurrency =
@@ -641,16 +566,14 @@ function DailySpendChart({
       rows: dailyRows,
       total: monthTotal,
     }
-  }, [emailExpenseImports, expenses, daysElapsed, monthKey])
+  }, [expenses, daysElapsed, monthKey])
   const selectedDay =
     rows.find((row) => row.key === hoveredDayKey) ?? peakDay ?? null
 
   if (!total) {
     return (
-      <div className="mt-3 rounded-lg border border-dashed border-border bg-muted p-3">
-        <p className="text-[0.68rem] font-medium uppercase tracking-[0.12em] text-foreground-faint">
-          Daily chart
-        </p>
+      <div className="border-border mt-3 border-t pt-4">
+        <p className="text-xs font-medium text-foreground-faint">By day</p>
         <p className="mt-2 text-sm text-muted-foreground">
           No daily spending this month.
         </p>
@@ -659,18 +582,16 @@ function DailySpendChart({
   }
 
   return (
-    <div className="mt-3 rounded-lg bg-muted p-3">
+    <div className="border-border mt-3 border-t pt-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[0.68rem] font-medium uppercase tracking-[0.12em] text-foreground-faint">
-            Daily chart
-          </p>
+          <p className="text-xs font-medium text-foreground-faint">By day</p>
           <p className="mt-1 truncate text-sm font-semibold text-foreground">
             {selectedDay
               ? `${selectedDay.label}, ${selectedDay.weekday}`
               : 'No day selected'}
           </p>
-          <p className="mt-0.5 text-[0.68rem] text-muted-foreground">
+          <p className="mt-0.5 text-xs text-muted-foreground">
             {selectedDay
               ? `${selectedDay.count} ${
                   selectedDay.count === 1 ? 'movement' : 'movements'
@@ -684,25 +605,21 @@ function DailySpendChart({
               ? formatCurrency(selectedDay.total, currency)
               : formatCurrency(total, currency)}
           </p>
-          <p className="text-[0.68rem] text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             {selectedDay ? 'Selected day' : 'This month'}
           </p>
         </div>
       </div>
 
       <div className="mt-3 grid grid-cols-2 gap-2">
-        <div className="rounded-lg bg-card px-2.5 py-2">
-          <p className="text-[0.62rem] uppercase tracking-[0.08em] text-foreground-faint">
-            Active avg
-          </p>
+        <div className="py-1">
+          <p className="text-xs text-foreground-faint">Active avg</p>
           <p className="mt-1 font-mono text-sm font-semibold text-foreground">
             {formatCurrency(average, currency)}
           </p>
         </div>
-        <div className="rounded-lg bg-card px-2.5 py-2">
-          <p className="text-[0.62rem] uppercase tracking-[0.08em] text-foreground-faint">
-            Peak day
-          </p>
+        <div className="py-1">
+          <p className="text-xs text-foreground-faint">Peak day</p>
           <p className="mt-1 font-mono text-sm font-semibold text-foreground">
             {peakDay ? formatCurrency(peakDay.total, currency) : '--'}
           </p>
@@ -743,12 +660,12 @@ function DailySpendChart({
               <div
                 className={`w-full rounded-t-sm ${
                   selectedDay?.key === row.key
-                    ? 'bg-emerald-300'
+                    ? 'bg-foreground'
                     : row.total
                       ? isToday
-                        ? 'bg-amber-300'
-                        : 'bg-sky-400'
-                      : 'bg-card'
+                        ? 'bg-kind-expense'
+                        : 'bg-kind-expense/60'
+                      : 'bg-border'
                 }`}
                 style={{ height }}
               />
@@ -757,7 +674,7 @@ function DailySpendChart({
         })}
       </div>
 
-      <div className="mt-2 flex items-center justify-between font-mono text-[0.62rem] text-muted-foreground">
+      <div className="mt-2 flex items-center justify-between font-mono text-xs text-muted-foreground">
         <span>1</span>
         <span>{Math.max(1, Math.ceil(daysElapsed / 2))}</span>
         <span>{daysElapsed}</span>
@@ -777,9 +694,7 @@ function DetailRow({
 }) {
   return (
     <div className="grid gap-1 rounded-lg bg-muted p-2.5">
-      <dt className="text-[0.68rem] font-medium uppercase tracking-[0.08em] text-muted-foreground">
-        {label}
-      </dt>
+      <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
       <dd
         className={
           mono
@@ -795,10 +710,15 @@ function DetailRow({
 
 export function DailyExpensesColumn({
   expenses,
-  emailExpenseImports,
+  emailExpenseImports: allEmailImports,
   defaultCurrency,
   actions,
 }: DailyExpensesColumnProps) {
+  // A confirmed import already has its own expense, so it is not listed twice.
+  const emailExpenseImports = useMemo(
+    () => allEmailImports.filter((item) => item.status !== 'confirmed'),
+    [allEmailImports],
+  )
   const [description, setDescription] = useState('')
   const [amount, setAmount] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -869,48 +789,45 @@ export function DailyExpensesColumn({
   }
 
   return (
-    <div className="w-full rounded-[1.1rem] border border-border bg-card p-3 sm:p-3.5">
-      <div className="mb-3 flex items-center gap-1 rounded-lg bg-muted p-1">
-        <button
-          type="button"
-          className={cn(
-            'touch-tall flex-1 rounded-md py-1.5 text-xs font-medium transition-colors',
-            tab === 'expenses'
-              ? 'bg-background text-foreground shadow-sm'
-              : 'text-muted-foreground hover:text-foreground',
-          )}
-          onClick={() => setTab('expenses')}
-        >
-          All expenses
-        </button>
-        <button
-          type="button"
-          className={cn(
-            'touch-tall flex-1 rounded-md py-1.5 text-xs font-medium transition-colors',
-            tab === 'charts'
-              ? 'bg-background text-foreground shadow-sm'
-              : 'text-muted-foreground hover:text-foreground',
-          )}
-          onClick={() => setTab('charts')}
-        >
-          Charts
-        </button>
+    <div className="w-full">
+      <div className="flex items-start justify-between gap-3 pb-3">
+        <h2 className="text-xl font-medium tracking-tight">Expenses</h2>
+        <div className="border-border flex rounded-sm border p-0.5">
+          <button
+            type="button"
+            className={cn(
+              'touch-tall h-7 rounded-[5px] px-3 text-sm font-medium transition-colors',
+              tab === 'expenses'
+                ? 'bg-hover text-foreground'
+                : 'text-muted-foreground hover:text-foreground',
+            )}
+            onClick={() => setTab('expenses')}
+          >
+            List
+          </button>
+          <button
+            type="button"
+            className={cn(
+              'touch-tall h-7 rounded-[5px] px-3 text-sm font-medium transition-colors',
+              tab === 'charts'
+                ? 'bg-hover text-foreground'
+                : 'text-muted-foreground hover:text-foreground',
+            )}
+            onClick={() => setTab('charts')}
+          >
+            Charts
+          </button>
+        </div>
       </div>
 
       {tab === 'charts' ? (
         <>
-          <ExpenseCategoryChart
-            emailExpenseImports={emailExpenseImports}
-            expenses={expenses}
-          />
-          <DailySpendChart
-            emailExpenseImports={emailExpenseImports}
-            expenses={expenses}
-          />
+          <ExpenseCategoryChart expenses={expenses} />
+          <DailySpendChart expenses={expenses} />
         </>
       ) : (
         <>
-          <div className="rounded-lg bg-muted p-2.5">
+          <div className="border-border-strong focus-within:border-foreground rounded-md border px-3 py-2">
             <div className="flex items-center gap-2">
               <input
                 type="text"
@@ -961,11 +878,11 @@ export function DailyExpensesColumn({
           </div>
 
           {emailExpenseImports.length ? (
-            <div className="mt-3 space-y-2">
-              <div className="flex items-center justify-between gap-3">
+            <div className="mt-4">
+              <div className="flex min-h-8 items-center justify-between gap-3 pb-2">
                 <div>
                   <p className="text-xs text-muted-foreground">
-                    {emailExpenseImports.length} payments
+                    {emailExpenseImports.length} from your email to confirm
                   </p>
                 </div>
                 {emailReviewPageCount > 1 ? (
@@ -981,7 +898,7 @@ export function DailyExpensesColumn({
                     >
                       <ChevronLeft className="h-3.5 w-3.5" />
                     </Button>
-                    <span className="min-w-12 px-1 text-center font-mono text-[0.68rem] font-semibold text-foreground">
+                    <span className="min-w-12 px-1 text-center font-mono text-xs font-semibold text-foreground">
                       {currentEmailReviewPage + 1}/{emailReviewPageCount}
                     </span>
                     <Button
@@ -1004,48 +921,72 @@ export function DailyExpensesColumn({
               </div>
 
               {visibleEmailExpenseImports.map((item) => (
-                <button
+                <div
                   key={item.id}
-                  type="button"
-                  className="w-full rounded-lg bg-muted p-2.5 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  onClick={() => {
-                    setSelectedEmailImport(item)
-                    setEmailImportCategory(
-                      item.category?.trim() ||
-                        suggestEmailExpenseCategory(item),
-                    )
-                  }}
+                  className="border-border flex items-center gap-2 border-t"
                 >
-                  <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-2">
-                    <div className="min-w-0 self-start">
-                      <div className="flex min-w-0 items-center gap-2">
-                        {isMissingCategory(item) ? (
-                          <span
-                            className="h-2 w-2 shrink-0 rounded-full bg-emerald-400"
-                            title="Needs category"
-                          />
-                        ) : null}
-                        <p className="truncate text-sm font-semibold text-foreground">
-                          {item.merchant ?? item.subject ?? 'Email expense'}
-                        </p>
+                  <button
+                    type="button"
+                    className="hover:bg-hover min-w-0 flex-1 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    onClick={() => {
+                      setSelectedEmailImport(item)
+                      setEmailImportCategory(
+                        item.category?.trim() ||
+                          suggestEmailExpenseCategory(item),
+                      )
+                    }}
+                  >
+                    <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-2">
+                      <div className="min-w-0 self-start">
+                        <div className="flex min-w-0 items-center gap-2">
+                          {isMissingCategory(item) ? (
+                            <span
+                              className="h-2 w-2 shrink-0 rounded-full bg-emerald-400"
+                              title="Needs category"
+                            />
+                          ) : null}
+                          <p className="truncate text-sm font-semibold text-foreground">
+                            {item.merchant ?? item.subject ?? 'Email expense'}
+                          </p>
+                        </div>
                       </div>
+                      <p className="min-w-[4.75rem] whitespace-nowrap text-right font-mono text-sm font-semibold text-foreground">
+                        {typeof item.amount === 'number'
+                          ? formatCurrency(
+                              item.amount,
+                              item.currency ?? defaultCurrency,
+                            )
+                          : '--'}
+                      </p>
+                      <div className="min-w-0 self-end">
+                        <EmailSourceTag source={item.source} />
+                      </div>
+                      <p className="self-end whitespace-nowrap text-right text-xs text-muted-foreground">
+                        {formatEmailImportDate(item.spentAt)}
+                      </p>
                     </div>
-                    <p className="min-w-[4.75rem] whitespace-nowrap text-right font-mono text-sm font-semibold text-foreground">
-                      {typeof item.amount === 'number'
-                        ? formatCurrency(
-                            item.amount,
-                            item.currency ?? defaultCurrency,
-                          )
-                        : '--'}
-                    </p>
-                    <div className="min-w-0 self-end">
-                      <EmailSourceTag source={item.source} />
-                    </div>
-                    <p className="self-end whitespace-nowrap text-right text-xs text-muted-foreground">
-                      {formatEmailImportDate(item.spentAt)}
-                    </p>
-                  </div>
-                </button>
+                  </button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="touch-tall h-7 px-2.5 text-xs"
+                    aria-label={`Confirm ${item.merchant ?? 'email expense'}`}
+                    disabled={
+                      actions.isWorking || !item.amount || !item.spentAt
+                    }
+                    onClick={() => {
+                      void actions.confirmEmailExpenseImport({
+                        id: item.id,
+                        category:
+                          item.category?.trim() ||
+                          suggestEmailExpenseCategory(item),
+                      })
+                    }}
+                  >
+                    Confirm
+                  </Button>
+                </div>
               ))}
             </div>
           ) : null}
@@ -1150,7 +1091,7 @@ export function DailyExpensesColumn({
                     </label>
 
                     <label
-                      className="text-[0.68rem] font-medium uppercase tracking-[0.08em] text-muted-foreground"
+                      className="text-xs font-medium text-muted-foreground"
                       htmlFor="email-import-category"
                     >
                       Category
@@ -1183,12 +1124,12 @@ export function DailyExpensesColumn({
             </DialogContent>
           </Dialog>
 
-          <div className="mt-3 space-y-2">
+          <div className="border-border mt-4 border-b">
             {allExpenseEntries.length ? (
               allExpenseEntries.map((expense) => (
                 <div
                   key={expense.id}
-                  className="flex items-center justify-between gap-3 rounded-lg bg-muted p-2.5"
+                  className="border-border flex items-center justify-between gap-3 border-t py-3"
                 >
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium text-foreground">
@@ -1233,7 +1174,7 @@ export function DailyExpensesColumn({
                 </div>
               ))
             ) : (
-              <p className="rounded-lg bg-muted p-4 text-center text-sm text-muted-foreground">
+              <p className="border-border text-muted-foreground border-t py-4 text-sm">
                 No expenses yet.
               </p>
             )}

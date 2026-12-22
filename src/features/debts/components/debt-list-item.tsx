@@ -26,17 +26,18 @@ export const DebtListItem = memo(function DebtListItem({
     getDebtInstallmentState(debt)
 
   const dueDateObj = new Date(debt.dueDate + 'T00:00:00')
-  const dueMonth = dueDateObj
-    .toLocaleString('en', { month: 'short' })
-    .toUpperCase()
+  const dueMonth = dueDateObj.toLocaleString('en', { month: 'short' })
   const dueDay = dueDateObj.getDate()
   const canPayNext =
     debt.status !== 'closed' && nextInstallmentNumber <= totalInstallments
   const isClosed = debt.status === 'closed' || debt.balance <= 0
 
+  const isLate =
+    !isClosed && dueDateObj.getTime() < new Date().setHours(0, 0, 0, 0)
+
   return (
     <div
-      className={`cursor-pointer rounded-lg bg-muted p-2.5 transition-colors hover:bg-popover ${
+      className={`border-border hover:bg-hover focus-visible:outline-foreground cursor-pointer border-t py-3 transition-colors focus-visible:outline-2 ${
         isClosed ? 'opacity-55 hover:opacity-85' : ''
       }`}
       onClick={() => onOpenEdit(debt.id)}
@@ -50,11 +51,13 @@ export const DebtListItem = memo(function DebtListItem({
       tabIndex={0}
     >
       <div className="mb-2 flex items-start gap-3">
-        <div className="flex min-w-[44px] flex-col items-center justify-center rounded-lg border border-border bg-[color-mix(in_srgb,var(--warning)_16%,var(--panel))] px-2 py-1.5">
-          <span className="text-[9px] font-semibold uppercase tracking-wider text-warning">
+        <div className="flex w-10 shrink-0 flex-col items-start">
+          <span
+            className={`text-xs ${isLate ? 'text-danger' : 'text-kind-debt'}`}
+          >
             {dueMonth}
           </span>
-          <span className="text-lg font-bold leading-tight text-foreground">
+          <span className="text-foreground font-mono text-lg leading-tight font-medium">
             {dueDay}
           </span>
         </div>
@@ -95,7 +98,7 @@ export const DebtListItem = memo(function DebtListItem({
               Edit debt
             </DropdownMenuItem>
             <DropdownMenuItem
-              className="text-red-600"
+              className="text-danger"
               onClick={(event) => {
                 event.stopPropagation()
                 onRemove(debt.id)
@@ -107,7 +110,7 @@ export const DebtListItem = memo(function DebtListItem({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      <div className="mb-2 ml-[56px] space-y-1.5 text-sm">
+      <div className="ml-[52px] text-sm">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
           <AnimatedCurrencyValue
             className="font-mono text-muted-foreground"
@@ -121,7 +124,7 @@ export const DebtListItem = memo(function DebtListItem({
             value={debt.balance}
           />
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-4 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 text-xs">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
             <span>
               {paidCount}/{totalInstallments} paid
@@ -130,7 +133,7 @@ export const DebtListItem = memo(function DebtListItem({
             <span>
               {isClosed
                 ? 'Paid off'
-                : `Next installment #${nextInstallmentNumber}`}
+                : `${isLate ? 'Late on' : 'Next is'} #${nextInstallmentNumber}`}
             </span>
           </div>
           {canPayNext ? (
@@ -138,7 +141,7 @@ export const DebtListItem = memo(function DebtListItem({
               type="button"
               size="sm"
               variant="outline"
-              className="touch-tall h-7 px-2 text-[11px]"
+              className="touch-tall h-7 px-2.5 text-xs"
               onClick={(event) => {
                 event.stopPropagation()
                 onPayNext(debt.id, nextInstallmentNumber)
