@@ -23,7 +23,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { ColumnHeader } from './column-header'
+import {
+  ColumnGroupHeading,
+  ColumnHeader,
+  ColumnHeaderButton,
+} from './column-header'
 import { RecurringPaymentEditor } from './recurring-payment-form'
 import {
   AnimatedCurrencyValue,
@@ -148,64 +152,44 @@ export function RecurringPaymentsColumn({
     return [
       {
         key: 'active',
-        title: 'Active',
-        description: 'Included in monthly totals.',
-        labelClassName:
-          'bg-[color-mix(in_srgb,var(--success)_14%,transparent)] text-success',
+        title: 'active, included in monthly totals',
         items: sortPayments(active),
       },
       {
         key: 'paused',
-        title: 'Paused',
-        description: 'Temporarily excluded until reactivated.',
-        labelClassName:
-          'bg-[color-mix(in_srgb,var(--warning)_16%,transparent)] text-warning',
+        title: 'paused, left out until reactivated',
         items: sortPayments(paused),
       },
       {
         key: 'cancelled',
-        title: 'Cancelled',
-        description: 'Kept as history and shown last.',
-        labelClassName:
-          'bg-[color-mix(in_srgb,var(--danger)_14%,transparent)] text-danger',
+        title: 'cancelled, kept as history',
         items: sortPayments(cancelled),
       },
     ].filter((section) => section.items.length > 0)
   }, [sortedRecurringPayments])
 
   return (
-    <div className="w-full">
+    <>
       <ColumnHeader
-        actionLabel="Add payment"
-        perMonth={perMonth}
+        defaultCurrency={defaultCurrency}
+        period="per month"
         title="Fixed payments"
+        totals={perMonth}
         usdPenRate={usdPenRate}
-        onAction={openCreateForm}
-      />
+      >
+        <ColumnHeaderButton onClick={openCreateForm}>
+          Add payment
+        </ColumnHeaderButton>
+      </ColumnHeader>
 
       {recurringPaymentSections.length ? (
-        <div className="space-y-4">
+        <div className="column-list space-y-4">
           {recurringPaymentSections.map((section) => (
-            <section key={section.key} className="space-y-2.5">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-sm font-semibold tracking-tight text-foreground">
-                      {section.title}
-                    </h3>
-                    <span
-                      className={`rounded-[5px] px-1.5 py-0.5 text-xs font-medium ${section.labelClassName}`}
-                    >
-                      {section.items.length}
-                    </span>
-                  </div>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {section.description}
-                  </p>
-                </div>
-              </div>
-
-              <div className="border-border border-b">
+            <section key={section.key}>
+              <ColumnGroupHeading
+                title={`${section.items.length} ${section.title}`}
+              />
+              <div className="column-rows">
                 {section.items.map((payment) => {
                   const now = new Date()
                   const dueDayNum = payment.dueDay ?? 1
@@ -220,6 +204,8 @@ export function RecurringPaymentsColumn({
                   const manualPaid = manuallyPaidIds.has(payment.id)
                   const detected = detectedMatches.get(payment.id) ?? null
                   const isPaid = manualPaid || Boolean(detected)
+                  // Nothing was marked by hand, so there is nothing to undo.
+                  const isMatchOnly = !manualPaid && Boolean(detected)
                   // Unpaid stays on this month's date even when it is late, so
                   // the row agrees with the calendar.
                   if (isPaid) {
@@ -252,9 +238,13 @@ export function RecurringPaymentsColumn({
                   return (
                     <div
                       key={payment.id}
-                      className={`border-border hover:bg-hover focus-visible:outline-foreground cursor-pointer border-t py-3 transition-colors focus-visible:outline-2 ${rowClassName}`}
+                      className={`column-row cursor-pointer ${rowClassName}`}
                       onClick={() => openEditForm(payment.id)}
                       onKeyDown={(event) => {
+                        // Keys pressed on a button or menu inside the row are not for it.
+                        if (event.target !== event.currentTarget) {
+                          return
+                        }
                         if (event.key === 'Enter' || event.key === ' ') {
                           event.preventDefault()
                           openEditForm(payment.id)
@@ -273,23 +263,19 @@ export function RecurringPaymentsColumn({
                           </span>
                         </div>
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-base font-medium text-foreground">
-                            {payment.name}
-                          </p>
-                          <p className="mt-0.5 text-xs text-foreground-faint">
-                            {payment.category}
+                          <p className="column-row-title">{payment.name}</p>
+                          <p className="column-row-meta flex">
+                            <span className="truncate">{payment.category}</span>
                             {isLate ? (
-                              <span className="text-danger"> · Late</span>
+                              <span className="text-danger shrink-0 whitespace-pre">
+                                {' · Late'}
+                              </span>
                             ) : null}
                           </p>
                         </div>
                         <AnimatedCurrencyValue
-                          className={`self-center font-mono text-sm ${
-                            isCancelled
-                              ? 'text-muted-foreground'
-                              : isPaid
-                                ? 'text-muted-foreground'
-                                : 'text-foreground'
+                          className={`column-row-amount ${
+                            isCancelled || isPaid ? 'text-muted-foreground' : ''
                           }`}
                           currency={payment.currency}
                           value={payment.amount}
@@ -298,17 +284,25 @@ export function RecurringPaymentsColumn({
                           <button
                             type="button"
                             aria-pressed={isPaid}
+                            aria-disabled={isMatchOnly || undefined}
                             aria-label={paidHint}
                             title={
-                              isPaid ? `${paidHint} · click to undo` : paidHint
+                              manualPaid
+                                ? `${paidHint} · click to undo`
+                                : paidHint
                             }
                             className={`tap-target flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition-colors ${
-                              isPaid
-                                ? 'text-success hover:bg-success/15'
-                                : 'text-foreground-faint hover:bg-muted hover:text-foreground'
+                              isMatchOnly
+                                ? 'text-success cursor-default'
+                                : isPaid
+                                  ? 'text-success hover:bg-success/15'
+                                  : 'text-foreground-faint hover:bg-muted hover:text-foreground'
                             }`}
                             onClick={(event) => {
                               event.stopPropagation()
+                              if (isMatchOnly) {
+                                return
+                              }
                               void actions.setRecurringPaymentCheck({
                                 id: payment.id,
                                 month: currentMonth,
@@ -327,7 +321,7 @@ export function RecurringPaymentsColumn({
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                             <Button
-                              className="tap-target h-6 w-6 self-center"
+                              className="tap-target column-row-icon h-6 w-6 lg:-ml-2"
                               size="icon"
                               variant="ghost"
                               aria-label={`Actions for ${payment.name}`}
@@ -398,7 +392,7 @@ export function RecurringPaymentsColumn({
           ))}
         </div>
       ) : (
-        <p className="border-border text-muted-foreground border-t py-4 text-sm">
+        <p className="column-empty">
           No fixed payments yet. Add rent, internet or subscriptions so they
           count from day one.
         </p>
@@ -451,6 +445,6 @@ export function RecurringPaymentsColumn({
           />
         </DialogContent>
       </Dialog>
-    </div>
+    </>
   )
 }

@@ -373,6 +373,137 @@ body::-webkit-scrollbar-corner,
 }
 
 /*
+ * Lists in the month columns. Everything stays inside the column: a row and its
+ * highlight start at the column's edge and the margin is inside the row. Shared
+ * by debts, expenses, email reviews and fixed payments so they look the same.
+ */
+:root {
+  --column-inset: 0.75rem;
+}
+
+@layer components {
+  .column-inset,
+  .column-row,
+  .column-empty {
+    padding-inline: var(--column-inset);
+  }
+
+  .column-row {
+    position: relative;
+    padding-block: 0.75rem;
+    border-radius: var(--radius-sm);
+    transition: background-color 150ms ease;
+  }
+
+  .column-row:focus-visible {
+    outline: 2px solid var(--foreground);
+    outline-offset: -2px;
+  }
+
+  /* Dividers are drawn, not borders, so they ignore the rounded corners. */
+  .column-row::before,
+  .column-rows::after {
+    content: '';
+    display: block;
+    height: 1px;
+    background: var(--border);
+  }
+
+  .column-row::before {
+    position: absolute;
+    inset: 0 0 auto;
+  }
+
+  /* On touch screens a hover would stay stuck after the tap. */
+  @media (hover: hover) {
+    .column-row:hover {
+      background: var(--hover);
+    }
+
+    /* The highlight replaces the lines it touches. */
+    .column-row:hover::before,
+    .column-row:hover + .column-row::before,
+    .column-rows:has(> .column-row:last-child:hover)::after {
+      background: transparent;
+    }
+  }
+
+  .column-row-title {
+    overflow: hidden;
+    font-size: 0.875rem;
+    font-weight: 500;
+    line-height: 1.25rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .column-row-amount {
+    font-family: var(--font-mono);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    white-space: nowrap;
+  }
+
+  .column-row-meta {
+    margin-top: 0.25rem;
+    color: var(--muted-foreground);
+    font-size: 0.75rem;
+    line-height: 1rem;
+  }
+
+  /* The drawing, not the box around it, lines up with the inset. */
+  .column-row-icon {
+    margin-right: -0.3125rem;
+  }
+
+  .column-empty {
+    border-top: 1px solid var(--border);
+    padding-block: 1rem;
+    color: var(--muted-foreground);
+    font-size: 0.875rem;
+  }
+}
+
+/*
+ * From `lg` up the list is the part of the column that scrolls. The scrollbar
+ * takes the last pixels of the column, next to the rows and never over them,
+ * and always keeps its space so nothing shifts.
+ */
+@media (min-width: 1024px) {
+  .column-list {
+    flex: 1 1 0%;
+    min-height: 0;
+    overflow: hidden scroll;
+    /* The colour inherited from html would turn off the sized scrollbar. */
+    scrollbar-color: auto;
+  }
+
+  .column-list::-webkit-scrollbar {
+    width: 0.5rem;
+  }
+
+  .column-list::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  /* Drawn 4px wide against the column's edge. */
+  .column-list::-webkit-scrollbar-thumb {
+    border-left: 4px solid transparent;
+    border-radius: 999px;
+    background: var(--border-strong);
+    background-clip: padding-box;
+  }
+
+  /* Firefox: the scrollbar width is not ours to set. */
+  @supports not selector(::-webkit-scrollbar) {
+    .column-list {
+      scrollbar-width: thin;
+      scrollbar-color: var(--border-strong) transparent;
+    }
+  }
+}
+
+/*
  * The action icons inside list rows are small on purpose, so on touch screens
  * they get an invisible expanded hit area instead of a bigger drawing.
  */
