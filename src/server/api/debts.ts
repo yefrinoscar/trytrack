@@ -10,8 +10,16 @@ type DebtRow = InferSelectModel<typeof debts>
 type DebtPlanRow = InferSelectModel<typeof debtPlans>
 type DebtPaymentRow = InferSelectModel<typeof debtPayments>
 
-const debtTypes = ['Credit card', 'Loan', 'Mortgage', 'Other'] as const
-type DebtType = (typeof debtTypes)[number]
+export const debtTypes = ['Credit card', 'Loan', 'Mortgage', 'Other'] as const
+export type DebtType = (typeof debtTypes)[number]
+
+/** The request is valid but the debt's current state does not allow it. */
+export class DebtConflictError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'DebtConflictError'
+  }
+}
 
 function deriveDueDay(dueDate: string) {
   const parsed = new Date(`${dueDate}T00:00:00`)
@@ -323,15 +331,22 @@ export async function getInstallmentOverview(args: { debtIds: string[] }) {
   return buildInstallmentOverview(debtRows, storedPlans, storedPayments)
 }
 
+type LoadInstallmentOverviewArgs = { userId: string }
+
 /**
  * Same shape as `getInstallmentOverview`, for one account, without needing the
  * debt ids first. Joining on `debts` lets the debts, plans and payments be
  * fetched in a single parallel batch, which matters when every query costs a
  * cross-region round trip.
  */
-export async function getInstallmentOverviewForUser(args: { userId: string }) {
+export async function getInstallmentOverviewForUser(
+  args: LoadInstallmentOverviewArgs,
+) {
   await requireOwnUserId(args.userId)
+  return await loadInstallmentOverview(args)
+}
 
+async function loadInstallmentOverview(args: LoadInstallmentOverviewArgs) {
   const db = await getDb()
   const [debtRows, planRows, paymentRows] = await Promise.all([
     db.select().from(debts).where(eq(debts.userId, args.userId)),
@@ -354,7 +369,7 @@ export async function getInstallmentOverviewForUser(args: { userId: string }) {
   )
 }
 
-export async function create(args: {
+type InsertDebtArgs = {
   userId: string
   name: string
   lender: string
@@ -372,9 +387,14 @@ export async function create(args: {
   originalBalance?: number
   currentPlanVersion?: number
   status?: 'active' | 'closed'
-}) {
-  await requireOwnUserId(args.userId)
+}
 
+export async function create(args: InsertDebtArgs) {
+  await requireOwnUserId(args.userId)
+  return await insertDebt(args)
+}
+
+async function insertDebt(args: InsertDebtArgs) {
   const db = await getDb()
   const now = Date.now()
   const payments = normalizeInstallments(args.payments)
@@ -429,7 +449,7 @@ export async function create(args: {
   return debtId
 }
 
-export async function update(args: {
+type ApplyDebtUpdateArgs = {
   id: string
   name?: string
   lender?: string
@@ -447,9 +467,14 @@ export async function update(args: {
   originalBalance?: number
   currentPlanVersion?: number
   status?: 'active' | 'closed'
-}) {
-  await requireOwnDebt(args.id)
+}
 
+export async function update(args: ApplyDebtUpdateArgs) {
+  await requireOwnDebt(args.id)
+  return await applyDebtUpdate(args)
+}
+
+async function applyDebtUpdate(args: ApplyDebtUpdateArgs) {
   const db = await getDb()
   const { id, dueDate, dueDay, payments: nextPaymentsInput, ...value } = args
   const [existing] = await db
@@ -538,14 +563,19 @@ export async function update(args: {
   await db.update(debts).set(updates).where(eq(debts.id, id))
 }
 
-export async function payNextInstallment(args: {
+type RecordNextInstallmentArgs = {
   debtId: string
   expectedInstallmentNumber: number
   paidAt?: string
   requestId: string
-}) {
-  await requireOwnDebt(args.debtId)
+}
 
+export async function payNextInstallment(args: RecordNextInstallmentArgs) {
+  await requireOwnDebt(args.debtId)
+  return await recordNextInstallment(args)
+}
+
+async function recordNextInstallment(args: RecordNextInstallmentArgs) {
   const db = await getDb()
   const [existingPayment] = await db
     .select()
@@ -568,20 +598,20 @@ export async function payNextInstallment(args: {
   }
 
   if (debt.status === 'closed' || debt.balance <= 0) {
-    throw new Error('Debt is already closed')
+    throw new DebtConflictError('Debt is already closed')
   }
 
   const activePlan = await ensureActivePlan(debt)
   const installmentNumber = activePlan.nextInstallmentNumber
 
   if (installmentNumber !== Math.round(args.expectedInstallmentNumber)) {
-    throw new Error(
+    throw new DebtConflictError(
       'Installment state changed. Try again after the list refreshes.',
     )
   }
 
   if (installmentNumber > activePlan.installmentsTotal) {
-    throw new Error('No pending installments left')
+    throw new DebtConflictError('No pending installments left')
   }
 
   const [existingInstallmentPayment] = await db
@@ -597,7 +627,7 @@ export async function payNextInstallment(args: {
     .limit(1)
 
   if (existingInstallmentPayment) {
-    throw new Error('Next installment has already been paid')
+    throw new DebtConflictError('Next installment has already been paid')
   }
 
   const remainingInstallments = Math.max(
@@ -664,12 +694,17 @@ export async function payNextInstallment(args: {
   return payment ? toDoc(payment) : null
 }
 
-export async function restructureInstallments(args: {
+type ApplyRestructureArgs = {
   debtId: string
   payments: number
-}) {
-  await requireOwnDebt(args.debtId)
+}
 
+export async function restructureInstallments(args: ApplyRestructureArgs) {
+  await requireOwnDebt(args.debtId)
+  return await applyRestructure(args)
+}
+
+async function applyRestructure(args: ApplyRestructureArgs) {
   const db = await getDb()
   const [debt] = await db
     .select()
@@ -682,7 +717,7 @@ export async function restructureInstallments(args: {
   }
 
   if (debt.status === 'closed' || debt.balance <= 0) {
-    throw new Error('Debt is already closed')
+    throw new DebtConflictError('Debt is already closed')
   }
 
   const activePlan = await ensureActivePlan(debt)
@@ -727,15 +762,20 @@ export async function restructureInstallments(args: {
     .where(eq(debts.id, args.debtId))
 }
 
-export async function payCustomAmount(args: {
+type RecordCustomAmountArgs = {
   debtId: string
   amountPaid: number
   expectedInstallmentNumber: number
   paidAt?: string
   requestId: string
-}) {
-  await requireOwnDebt(args.debtId)
+}
 
+export async function payCustomAmount(args: RecordCustomAmountArgs) {
+  await requireOwnDebt(args.debtId)
+  return await recordCustomAmount(args)
+}
+
+async function recordCustomAmount(args: RecordCustomAmountArgs) {
   const db = await getDb()
   const [debt] = await db
     .select()
@@ -748,7 +788,7 @@ export async function payCustomAmount(args: {
   }
 
   if (debt.status === 'closed' || debt.balance <= 0) {
-    throw new Error('Debt is already closed')
+    throw new DebtConflictError('Debt is already closed')
   }
 
   const activePlan = await ensureActivePlan(debt)
@@ -759,7 +799,7 @@ export async function payCustomAmount(args: {
   }
 
   if (paymentAmount > debt.balance) {
-    throw new Error('Payment amount exceeds remaining balance')
+    throw new DebtConflictError('Payment amount exceeds remaining balance')
   }
 
   const [existingPayment] = await db
@@ -777,13 +817,13 @@ export async function payCustomAmount(args: {
   const paidAt = args.paidAt ?? new Date().toISOString().slice(0, 10)
 
   if (installmentNumber !== Math.round(args.expectedInstallmentNumber)) {
-    throw new Error(
+    throw new DebtConflictError(
       'Installment state changed. Try again after the list refreshes.',
     )
   }
 
   if (installmentNumber > activePlan.installmentsTotal) {
-    throw new Error('No pending installments left')
+    throw new DebtConflictError('No pending installments left')
   }
 
   const [existingInstallmentPayment] = await db
@@ -799,7 +839,7 @@ export async function payCustomAmount(args: {
     .limit(1)
 
   if (existingInstallmentPayment) {
-    throw new Error('This installment has already been paid')
+    throw new DebtConflictError('This installment has already been paid')
   }
 
   await db.insert(debtPayments).values({
@@ -883,7 +923,7 @@ export async function updateInstallmentAmount(args: {
   }
 
   if (debt.status === 'closed' || debt.balance <= 0) {
-    throw new Error('Debt is already closed')
+    throw new DebtConflictError('Debt is already closed')
   }
 
   const activePlan = await ensureActivePlan(debt)
@@ -918,12 +958,17 @@ export async function updateInstallmentAmount(args: {
     .where(eq(debts.id, args.debtId))
 }
 
-export async function undoLastPayment(args: {
+type RevertLastPaymentArgs = {
   debtId: string
   paymentId: string
-}) {
-  await requireOwnDebt(args.debtId)
+}
 
+export async function undoLastPayment(args: RevertLastPaymentArgs) {
+  await requireOwnDebt(args.debtId)
+  return await revertLastPayment(args)
+}
+
+async function revertLastPayment(args: RevertLastPaymentArgs) {
   const db = await getDb()
   const [debt] = await db
     .select()
@@ -959,7 +1004,7 @@ export async function undoLastPayment(args: {
     )
 
   if (sortedPayments[0]?.id !== args.paymentId) {
-    throw new Error('Can only undo the most recent payment')
+    throw new DebtConflictError('Can only undo the most recent payment')
   }
 
   const paymentPlans = await db
@@ -1013,13 +1058,298 @@ export async function undoLastPayment(args: {
     .where(eq(debts.id, args.debtId))
 }
 
-export async function remove(args: { id: string }) {
-  await requireOwnDebt(args.id)
+type DeleteDebtArgs = { id: string }
 
+export async function remove(args: DeleteDebtArgs) {
+  await requireOwnDebt(args.id)
+  return await deleteDebt(args)
+}
+
+async function deleteDebt(args: DeleteDebtArgs) {
   const db = await getDb()
   await db.delete(debtPayments).where(eq(debtPayments.debtId, args.id))
   await db.delete(debtPlans).where(eq(debtPlans.debtId, args.id))
   await db.delete(debts).where(eq(debts.id, args.id))
+}
+
+/* ------------------------------------------------------------------ */
+/* Session-less helpers used by the public API                         */
+/*                                                                     */
+/* The caller has already checked the API key and resolved the account. */
+/* Never add these to the RPC map: they trust the `userId` they get.   */
+/* ------------------------------------------------------------------ */
+
+async function findDebtOfUser(userId: string, id: string) {
+  const db = await getDb()
+  const [debt] = await db
+    .select()
+    .from(debts)
+    .where(and(eq(debts.id, id), eq(debts.userId, userId)))
+    .limit(1)
+  return debt ?? null
+}
+
+/** Debts of one account with the next installment and the payment history. */
+export async function listForApi(args: {
+  userId: string
+  id?: string
+  status?: string
+}) {
+  const db = await getDb()
+  const [rows, overview] = await Promise.all([
+    db
+      .select()
+      .from(debts)
+      .where(
+        and(
+          eq(debts.userId, args.userId),
+          args.id ? eq(debts.id, args.id) : undefined,
+          args.status ? eq(debts.status, args.status) : undefined,
+        ),
+      )
+      .orderBy(asc(debts.dueDate)),
+    loadInstallmentOverview({ userId: args.userId }),
+  ])
+  const overviewByDebtId = new Map(overview.map((item) => [item.debtId, item]))
+
+  return rows.map((debt) => {
+    const history = overviewByDebtId.get(debt.id)
+    const plan = history?.plans.find(
+      (item) => item.version === getCurrentPlanVersion(debt),
+    )
+    const hasPending =
+      debt.status !== 'closed' &&
+      debt.balance > 0 &&
+      plan !== undefined &&
+      plan.nextInstallmentNumber <= plan.installmentsTotal
+
+    return {
+      id: debt.id,
+      name: debt.name,
+      lender: debt.lender,
+      type: debt.type,
+      currency: debt.currency,
+      balance: debt.balance,
+      originalBalance: getOriginalBalance(debt),
+      rate: debt.rate,
+      payments: debt.payments,
+      remainingInstallments: getRemainingInstallments(debt),
+      dueDate: debt.dueDate,
+      status: debt.status,
+      nextInstallment: hasPending
+        ? {
+            number: plan.nextInstallmentNumber,
+            amount: roundMoney(
+              plan.nextInstallmentNumber === plan.installmentsTotal
+                ? debt.balance
+                : Math.min(debt.balance, plan.installmentAmount),
+            ),
+            dueDate: debt.dueDate,
+          }
+        : null,
+      paymentHistory: history?.payments ?? [],
+    }
+  })
+}
+
+/** Creates a debt and its first installment plan. Returns the debt id. */
+export async function createForApi(args: InsertDebtArgs) {
+  return await insertDebt(args)
+}
+
+/**
+ * Edits a debt. Returns false when the account has no such debt.
+ *
+ * Once installments were paid, a new `payments` value cannot rewrite the plan:
+ * it splits the remaining balance into a new plan version instead.
+ */
+export async function updateForApi(args: {
+  userId: string
+  id: string
+  changes: Omit<ApplyDebtUpdateArgs, 'id'>
+}) {
+  const debt = await findDebtOfUser(args.userId, args.id)
+  if (!debt) {
+    return false
+  }
+
+  const { changes } = args
+  if (
+    debt.balance <= 0 &&
+    (changes.status === 'active' ||
+      changes.balance !== undefined ||
+      changes.payments !== undefined)
+  ) {
+    throw new DebtConflictError(
+      'Debt is already paid off. Undo its last payment to reopen it.',
+    )
+  }
+
+  if (changes.payments !== undefined) {
+    const plan = await ensureActivePlan(debt)
+    if (plan.nextInstallmentNumber > 1) {
+      if (Object.keys(changes).length > 1) {
+        throw new DebtConflictError(
+          'This debt has paid installments, so changing payments creates a new plan. Send payments on its own.',
+        )
+      }
+      await applyRestructure({ debtId: debt.id, payments: changes.payments })
+      return true
+    }
+  }
+
+  await applyDebtUpdate({ ...changes, id: debt.id })
+  return true
+}
+
+/**
+ * Pays the next installment, or `amount` when given. Returns null when the
+ * account has no such debt. Repeating a `requestId` returns the first payment
+ * with `created: false` instead of paying again.
+ */
+export async function payForApi(args: {
+  userId: string
+  debtId: string
+  amount?: number
+  installmentNumber?: number
+  paidAt?: string
+  requestId?: string
+}) {
+  const debt = await findDebtOfUser(args.userId, args.debtId)
+  if (!debt) {
+    return null
+  }
+
+  const db = await getDb()
+  if (args.requestId) {
+    // Checked before the debt state, so retrying the payment that closed the
+    // debt still succeeds.
+    const [existing] = await db
+      .select()
+      .from(debtPayments)
+      .where(eq(debtPayments.requestId, args.requestId))
+      .limit(1)
+    if (existing) {
+      if (existing.debtId !== debt.id) {
+        throw new DebtConflictError(
+          'requestId was already used for another debt.',
+        )
+      }
+      return { created: false, payment: serializePayment(existing) }
+    }
+  }
+
+  if (debt.status === 'closed' || debt.balance <= 0) {
+    throw new DebtConflictError('Debt is already closed')
+  }
+
+  const requestId = args.requestId ?? newId()
+  const payment = {
+    debtId: debt.id,
+    expectedInstallmentNumber:
+      args.installmentNumber ??
+      (await ensureActivePlan(debt)).nextInstallmentNumber,
+    ...(args.paidAt ? { paidAt: args.paidAt } : {}),
+    requestId,
+  }
+
+  if (args.amount === undefined) {
+    await recordNextInstallment(payment)
+  } else {
+    await recordCustomAmount({ ...payment, amountPaid: args.amount })
+  }
+
+  const [created] = await db
+    .select()
+    .from(debtPayments)
+    .where(eq(debtPayments.requestId, requestId))
+    .limit(1)
+  return { created: true, payment: serializePayment(created!) }
+}
+
+/**
+ * Reverts a payment, which must be the latest of its debt. Returns the debt
+ * id, or null when the account has no such payment.
+ */
+export async function undoPaymentForApi(args: {
+  userId: string
+  paymentId: string
+}) {
+  const db = await getDb()
+  const [row] = await db
+    .select({ debtId: debts.id })
+    .from(debtPayments)
+    .innerJoin(debts, eq(debtPayments.debtId, debts.id))
+    .where(
+      and(eq(debtPayments.id, args.paymentId), eq(debts.userId, args.userId)),
+    )
+    .limit(1)
+  if (!row) {
+    return null
+  }
+
+  await revertLastPayment({ debtId: row.debtId, paymentId: args.paymentId })
+  return row.debtId
+}
+
+/**
+ * Deletes one debt with its plans and payments. Returns false when it does not
+ * exist, or belongs to an account other than `userId` when that is given.
+ */
+export async function removeByIdForApi(args: { id: string; userId?: string }) {
+  const db = await getDb()
+  const [row] = await db
+    .select({ id: debts.id })
+    .from(debts)
+    .where(
+      and(
+        eq(debts.id, args.id),
+        args.userId ? eq(debts.userId, args.userId) : undefined,
+      ),
+    )
+    .limit(1)
+  if (!row) {
+    return false
+  }
+
+  await deleteDebt({ id: row.id })
+  return true
+}
+
+/**
+ * Deletes every debt of one account that matches the filters.
+ * At least one filter is required so a mistake cannot wipe the account.
+ */
+export async function removeMatchingForApi(args: {
+  userId: string
+  name?: string
+  lender?: string
+  type?: string
+  currency?: string
+  status?: string
+}) {
+  const filters = [
+    args.name ? eq(debts.name, args.name) : null,
+    args.lender ? eq(debts.lender, args.lender) : null,
+    args.type ? eq(debts.type, args.type) : null,
+    args.currency ? eq(debts.currency, args.currency.toUpperCase()) : null,
+    args.status ? eq(debts.status, args.status) : null,
+  ].filter((condition) => condition !== null)
+
+  if (!filters.length) {
+    throw new Error('At least one filter is required.')
+  }
+
+  const db = await getDb()
+  const rows = await db
+    .select({ id: debts.id })
+    .from(debts)
+    .where(and(eq(debts.userId, args.userId), ...filters))
+
+  for (const row of rows) {
+    await deleteDebt({ id: row.id })
+  }
+  return rows.length
 }
 
 export { getStoredPlans, serializePlan, serializePayment }

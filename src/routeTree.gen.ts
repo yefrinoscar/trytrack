@@ -22,6 +22,8 @@ import { Route as DebtsRouteImport } from './routes/debts'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ApiV1RecurringPaymentsRouteImport } from './routes/api/v1/recurring-payments'
 import { Route as ApiV1ExpensesRouteImport } from './routes/api/v1/expenses'
+import { Route as ApiV1DebtsRouteImport } from './routes/api/v1/debts'
+import { Route as ApiV1DebtPaymentsRouteImport } from './routes/api/v1/debt-payments'
 import { Route as ApiEmailInboundRouteImport } from './routes/api/email/inbound'
 import { Route as ApiEmailBackfillRouteImport } from './routes/api/email/backfill'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
@@ -97,6 +99,16 @@ const ApiV1ExpensesRoute = ApiV1ExpensesRouteImport.update({
   path: '/api/v1/expenses',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiV1DebtsRoute = ApiV1DebtsRouteImport.update({
+  id: '/api/v1/debts',
+  path: '/api/v1/debts',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1DebtPaymentsRoute = ApiV1DebtPaymentsRouteImport.update({
+  id: '/api/v1/debt-payments',
+  path: '/api/v1/debt-payments',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiEmailInboundRoute = ApiEmailInboundRouteImport.update({
   id: '/api/email/inbound',
   path: '/api/email/inbound',
@@ -158,6 +170,8 @@ export interface FileRoutesByFullPath {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/email/backfill': typeof ApiEmailBackfillRoute
   '/api/email/inbound': typeof ApiEmailInboundRoute
+  '/api/v1/debt-payments': typeof ApiV1DebtPaymentsRoute
+  '/api/v1/debts': typeof ApiV1DebtsRoute
   '/api/v1/expenses': typeof ApiV1ExpensesRoute
   '/api/v1/recurring-payments': typeof ApiV1RecurringPaymentsRoute
   '/api/email/gmail/callback': typeof ApiEmailGmailCallbackRoute
@@ -182,6 +196,8 @@ export interface FileRoutesByTo {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/email/backfill': typeof ApiEmailBackfillRoute
   '/api/email/inbound': typeof ApiEmailInboundRoute
+  '/api/v1/debt-payments': typeof ApiV1DebtPaymentsRoute
+  '/api/v1/debts': typeof ApiV1DebtsRoute
   '/api/v1/expenses': typeof ApiV1ExpensesRoute
   '/api/v1/recurring-payments': typeof ApiV1RecurringPaymentsRoute
   '/api/email/gmail/callback': typeof ApiEmailGmailCallbackRoute
@@ -207,6 +223,8 @@ export interface FileRoutesById {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/email/backfill': typeof ApiEmailBackfillRoute
   '/api/email/inbound': typeof ApiEmailInboundRoute
+  '/api/v1/debt-payments': typeof ApiV1DebtPaymentsRoute
+  '/api/v1/debts': typeof ApiV1DebtsRoute
   '/api/v1/expenses': typeof ApiV1ExpensesRoute
   '/api/v1/recurring-payments': typeof ApiV1RecurringPaymentsRoute
   '/api/email/gmail/callback': typeof ApiEmailGmailCallbackRoute
@@ -233,6 +251,8 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/email/backfill'
     | '/api/email/inbound'
+    | '/api/v1/debt-payments'
+    | '/api/v1/debts'
     | '/api/v1/expenses'
     | '/api/v1/recurring-payments'
     | '/api/email/gmail/callback'
@@ -257,6 +277,8 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/email/backfill'
     | '/api/email/inbound'
+    | '/api/v1/debt-payments'
+    | '/api/v1/debts'
     | '/api/v1/expenses'
     | '/api/v1/recurring-payments'
     | '/api/email/gmail/callback'
@@ -281,6 +303,8 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/email/backfill'
     | '/api/email/inbound'
+    | '/api/v1/debt-payments'
+    | '/api/v1/debts'
     | '/api/v1/expenses'
     | '/api/v1/recurring-payments'
     | '/api/email/gmail/callback'
@@ -306,6 +330,8 @@ export interface RootRouteChildren {
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiEmailBackfillRoute: typeof ApiEmailBackfillRoute
   ApiEmailInboundRoute: typeof ApiEmailInboundRoute
+  ApiV1DebtPaymentsRoute: typeof ApiV1DebtPaymentsRoute
+  ApiV1DebtsRoute: typeof ApiV1DebtsRoute
   ApiV1ExpensesRoute: typeof ApiV1ExpensesRoute
   ApiV1RecurringPaymentsRoute: typeof ApiV1RecurringPaymentsRoute
   ApiEmailGmailCallbackRoute: typeof ApiEmailGmailCallbackRoute
@@ -409,6 +435,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV1ExpensesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/v1/debts': {
+      id: '/api/v1/debts'
+      path: '/api/v1/debts'
+      fullPath: '/api/v1/debts'
+      preLoaderRoute: typeof ApiV1DebtsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/debt-payments': {
+      id: '/api/v1/debt-payments'
+      path: '/api/v1/debt-payments'
+      fullPath: '/api/v1/debt-payments'
+      preLoaderRoute: typeof ApiV1DebtPaymentsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/email/inbound': {
       id: '/api/email/inbound'
       path: '/api/email/inbound'
@@ -490,6 +530,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiEmailBackfillRoute: ApiEmailBackfillRoute,
   ApiEmailInboundRoute: ApiEmailInboundRoute,
+  ApiV1DebtPaymentsRoute: ApiV1DebtPaymentsRoute,
+  ApiV1DebtsRoute: ApiV1DebtsRoute,
   ApiV1ExpensesRoute: ApiV1ExpensesRoute,
   ApiV1RecurringPaymentsRoute: ApiV1RecurringPaymentsRoute,
   ApiEmailGmailCallbackRoute: ApiEmailGmailCallbackRoute,
