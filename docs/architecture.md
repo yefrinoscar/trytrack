@@ -15,6 +15,7 @@ Browser ──► Worker (Nitro)
              ├── /login, /debts …      SSR React routes
              ├── /api/auth/*           Better Auth handler (D1)
              ├── /api/email/*          Gmail + Resend inbound webhooks
+             ├── /api/v1/*             Public API (shared key + account email)
              └── /_serverFn/<id>       TanStack server function (RPC)
                                         └── src/server/api/*.ts ──► D1
 ```
@@ -23,6 +24,10 @@ Client data access goes through `useApi()` in `src/lib/api-client.ts`, which
 posts `{ path, args }` to the RPC server function. `src/server/rpc.server.ts`
 maps those paths onto `src/server/api/*.ts`. The path strings live in
 `src/lib/api-paths.ts` (`api.debts.listByUser`, …).
+
+The public API is documented in `docs/api-expenses.md` and `docs/api-debts.md`.
+It has no session, so its data functions (`*ForApi`) take the `userId` resolved
+from the request's `email` and must never be added to the RPC map.
 
 ## Database
 
