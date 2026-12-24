@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ChevronLeft, ChevronRight, Plus, Receipt, Trash2 } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { ChevronLeft, ChevronRight, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -8,18 +9,21 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { ScrollArea } from '@/components/ui/scroll-area'
 import { Select } from '@/components/ui/select'
 import type { FinanceActions } from '@/features/finance/shared'
-import { parseMoney } from '@/features/finance/shared'
 import { formatCurrency } from '@/lib/finance'
 import type { EmailExpenseImport, Expense } from '@/lib/finance'
 import { categoryColorVar } from '@/lib/category-colors'
+import {
+  formatMinutes,
+  parseExpenseDescription,
+} from '@/lib/expense-description'
 import { sumByCurrency } from '@/lib/month-calendar'
 import { formatDay, formatMonth, formatTotals } from '@/lib/month-format'
 import { cn } from '@/lib/utils'
 import { groupByDay } from '@/lib/month-forecast'
 import { ColumnGroupHeading } from './column-header'
-import { SectionPanel } from './section-panel'
 
 interface DailyExpensesColumnProps {
   expenses: Expense[]
@@ -31,8 +35,6 @@ interface DailyExpensesColumnProps {
   /** Only this day is listed when set, as YYYY-MM-DD. */
   selectedDay: string | null
   onClearDay: () => void
-  /** Called with the day a new expense was added to. */
-  onAdded: (day: string) => void
   /** Latest month with expenses, offered when the shown one has none. */
   latestMonth: string
   onShowMonth: (month: string) => void
@@ -73,6 +75,35 @@ function compareEmailImportsByMostRecent(
     timeValue(left.createdAt)
 
   return rightTime - leftTime
+}
+
+/** Newest day first; within a day, by time, then those without one. */
+function sortByMostRecent(expenses: Expense[]) {
+  return expenses
+    .map((expense) => ({
+      expense,
+      day: timeValue(expense.spentAt.slice(0, 10)),
+      minutes: parseExpenseDescription(expense.description).minutes ?? -1,
+      created: timeValue(expense.createdAt),
+    }))
+    .sort(
+      (left, right) =>
+        right.day - left.day ||
+        right.minutes - left.minutes ||
+        right.created - left.created ||
+        left.expense.id.localeCompare(right.expense.id),
+    )
+    .map(({ expense }) => expense)
+}
+
+/** "Dec 23", or "Dec 23, 1:56 PM" when the time is known. */
+function formatSpentAt(spentAt: string, minutes: number | null) {
+  const day = new Date(`${spentAt.slice(0, 10)}T00:00:00`).toLocaleDateString(
+    'en-US',
+    { month: 'short', day: 'numeric' },
+  )
+
+  return minutes === null ? day : `${day}, ${formatMinutes(minutes)}`
 }
 
 const EMAIL_REVIEW_PAGE_SIZE = 12
@@ -420,7 +451,7 @@ function ExpenseCategoryChart({
 
   if (!rows.length) {
     return (
-      <div className="column-inset border-border border-t pt-4 pb-5">
+      <div className="column-inset pt-4 pb-5">
         <p className="text-xs font-medium text-foreground-faint">By category</p>
         <p className="mt-2 text-sm text-muted-foreground">
           No spending in {period}.
@@ -430,7 +461,7 @@ function ExpenseCategoryChart({
   }
 
   return (
-    <div className="column-inset border-border border-t pt-4 pb-5">
+    <div className="column-inset pt-4 pb-5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-xs font-medium text-foreground-faint">
@@ -544,7 +575,21 @@ function DetailRow({
   )
 }
 
-/** One expense on one line: what, category, how much. */
+/** The category's name on its own colour. */
+function CategoryTag({ category }: { category: string }) {
+  return (
+    <span
+      // The page background reads on every category colour, in both themes.
+      className="text-background h-[1.125rem] min-w-0 truncate rounded-[5px] px-1.5 text-[0.6875rem] leading-[1.125rem] font-medium"
+      style={{ background: `var(${categoryColorVar(category)})` }}
+      title={category}
+    >
+      {category}
+    </span>
+  )
+}
+
+/** One expense: what and how much, then category and when. */
 function ExpenseLine({
   expense,
   onRemove,
@@ -552,40 +597,61 @@ function ExpenseLine({
   expense: Expense
   onRemove: () => void
 }) {
+  const { title, minutes } = parseExpenseDescription(expense.description)
+
   return (
-    <li className="group hover:bg-hover column-inset flex h-10 items-center gap-2 rounded-sm text-sm lg:h-7">
-      <span
-        aria-hidden="true"
-        className="size-1.5 shrink-0 rounded-full"
-        style={{ background: `var(${categoryColorVar(expense.category)})` }}
-      />
-      <span className="flex min-w-0 flex-1 items-baseline gap-2">
-        <span className="min-w-0 truncate" title={expense.description}>
-          {expense.description}
-        </span>
-        {/* Gives up its space first, so the name stays readable. */}
+    <li className="group hover:bg-hover column-inset rounded-sm py-1.5 text-sm lg:py-1">
+      <div className="flex h-5 items-center justify-between gap-3">
         <span
-          className="text-muted-foreground min-w-0 shrink-[999] truncate text-xs"
-          title={expense.category}
+          className="min-w-0 truncate font-medium"
+          title={expense.description}
         >
-          {expense.category}
+          {title}
         </span>
-      </span>
-      <span className="min-w-18 shrink-0 text-right font-mono text-[0.8125rem]">
-        {formatCurrency(expense.amount, expense.currency)}
-      </span>
-      <Button
-        aria-label={`Delete ${expense.description}`}
-        // With a mouse it shows on the row being pointed at.
-        className="tap-target text-muted-foreground hover:text-foreground size-5 transition-opacity focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-visible:opacity-100"
-        size="icon-xs"
-        type="button"
-        variant="ghost"
-        onClick={onRemove}
-      >
-        <Trash2 className="size-3.5" />
-      </Button>
+        <span className="shrink-0 font-mono text-[0.8125rem]">
+          {formatCurrency(expense.amount, expense.currency)}
+        </span>
+      </div>
+      <div className="flex h-5 items-center gap-2">
+        <div className="text-muted-foreground flex min-w-0 flex-1 items-center gap-2 text-xs">
+          {expense.category ? (
+            <CategoryTag category={expense.category} />
+          ) : null}
+          <span className="shrink-0 whitespace-nowrap">
+            {formatSpentAt(expense.spentAt, minutes)}
+          </span>
+        </div>
+        <Button
+          aria-label={`Delete ${expense.description}`}
+          // With a mouse it shows on the row being pointed at.
+          className="tap-target text-muted-foreground hover:text-foreground size-5 transition-opacity focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-visible:opacity-100"
+          size="icon-xs"
+          type="button"
+          variant="ghost"
+          onClick={onRemove}
+        >
+          <Trash2 className="size-3.5" />
+        </Button>
+      </div>
     </li>
+  )
+}
+
+/**
+ * From `lg` up this is the part of the column that scrolls. The scrollbar lies
+ * over the rows, at the edge, so it takes no width from them.
+ */
+function ExpenseScroll({ children }: { children: ReactNode }) {
+  return (
+    // Radix lays the content out as a table, which would not let text truncate.
+    <ScrollArea className="lg:min-h-0 lg:flex-1 [&>[data-radix-scroll-area-viewport]>div]:block!">
+      {/* The space at the end lets the last row clear the fade. */}
+      <div className="lg:pb-8">{children}</div>
+      <div
+        aria-hidden="true"
+        className="from-background pointer-events-none sticky bottom-0 z-2 -mt-10 h-10 bg-linear-to-t to-transparent max-lg:hidden"
+      />
+    </ScrollArea>
   )
 }
 
@@ -597,7 +663,6 @@ export function DailyExpensesColumn({
   monthKey,
   selectedDay,
   onClearDay,
-  onAdded,
   latestMonth,
   onShowMonth,
 }: DailyExpensesColumnProps) {
@@ -606,9 +671,6 @@ export function DailyExpensesColumn({
     () => allEmailImports.filter((item) => item.status !== 'confirmed'),
     [allEmailImports],
   )
-  const [description, setDescription] = useState('')
-  const [amount, setAmount] = useState('')
-  const [error, setError] = useState<string | null>(null)
   const [allDays, setAllDays] = useState(false)
   const [tab, setTab] = useState<'expenses' | 'charts'>('expenses')
   const [emailReviewPage, setEmailReviewPage] = useState(0)
@@ -618,19 +680,14 @@ export function DailyExpensesColumn({
   const today = todayKey()
   const shownExpenses = useMemo(
     () =>
-      expenses
-        .filter((expense) =>
+      sortByMostRecent(
+        expenses.filter((expense) =>
           expense.spentAt.startsWith(selectedDay ?? monthKey),
-        )
-        .sort(
-          (left, right) =>
-            timeValue(right.spentAt) - timeValue(left.spentAt) ||
-            timeValue(right.createdAt) - timeValue(left.createdAt),
         ),
+      ),
     [expenses, monthKey, selectedDay],
   )
   const days = useMemo(() => [...groupByDay(shownExpenses)], [shownExpenses])
-  const addDay = selectedDay ?? today
   const sortedEmailExpenseImports = useMemo(
     () => emailExpenseImports.slice().sort(compareEmailImportsByMostRecent),
     [emailExpenseImports],
@@ -652,50 +709,27 @@ export function DailyExpensesColumn({
     setEmailReviewPage((page) => Math.min(page, emailReviewPageCount - 1))
   }, [emailReviewPageCount])
 
-  const submitExpense = () => {
-    const parsedAmount = parseMoney(amount)
-
-    if (!description.trim()) {
-      setError('Expense name is required.')
-      return
-    }
-
-    if (parsedAmount <= 0) {
-      setError('Amount must be greater than 0.')
-      return
-    }
-
-    setError(null)
-    void actions.createItem({
-      kind: 'expenses',
-      value: {
-        amount: parsedAmount,
-        currency: defaultCurrency,
-        category: 'Daily',
-        description: description.trim(),
-        spentAt: addDay,
-      },
-    })
-    setDescription('')
-    setAmount('')
-    onAdded(addDay)
-  }
-
   return (
-    <SectionPanel
-      action={
-        <div className="touch-tall border-border-strong flex h-8 shrink-0 rounded-sm border p-0.5">
+    // No frame: the list sits on the page, and only the day headings have a tone.
+    <section aria-label="Expenses" className="flex min-w-0 flex-col lg:h-full">
+      <header className="column-inset flex min-h-13 shrink-0 items-center justify-between gap-3 pb-2">
+        <div className="min-w-0">
+          <h2 className="text-lg leading-6 font-medium">Expenses</h2>
+          <p className="font-mono text-xs leading-4">
+            {formatTotals(totalsOf(shownExpenses), defaultCurrency)}
+          </p>
+        </div>
+        <div className="flex shrink-0 gap-4">
           {EXPENSE_TABS.map(({ key, label }) => (
             <button
               key={key}
               type="button"
               aria-pressed={tab === key}
-              // The ::after reaches the frame, so the whole height is tappable.
               className={cn(
-                'relative rounded-[5px] px-3 lg:max-xl:px-2 text-sm font-medium transition-colors after:absolute after:inset-x-0 after:-inset-y-[3px]',
+                'touch-tall border-b-2 py-1 text-sm font-medium transition-colors',
                 tab === key
-                  ? 'bg-hover text-foreground'
-                  : 'text-muted-foreground hover:text-foreground',
+                  ? 'border-foreground text-foreground'
+                  : 'text-muted-foreground hover:text-foreground border-transparent',
               )}
               onClick={() => setTab(key)}
             >
@@ -703,88 +737,19 @@ export function DailyExpensesColumn({
             </button>
           ))}
         </div>
-      }
-      bodyClassName="flex flex-col p-4 lg:flex-1"
-      className="lg:h-full"
-      icon={Receipt}
-      summary={
-        <>
-          <span className="text-foreground font-mono">
-            {formatTotals(totalsOf(shownExpenses), defaultCurrency)}
-          </span>
-        </>
-      }
-      title="Expenses"
-      tone="expense"
-    >
+      </header>
       {tab === 'charts' ? (
-        <div key="charts" className="column-list">
+        <ExpenseScroll key="charts">
           <ExpenseCategoryChart
             expenses={shownExpenses}
             period={
               selectedDay ? formatDay(selectedDay) : formatMonth(monthKey)
             }
           />
-        </div>
+        </ExpenseScroll>
       ) : (
         <div className="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
-          {/* Border plus padding add up to the inset of the rows. */}
-          <div className="border-border-strong focus-within:border-foreground rounded-sm border px-[calc(var(--column-inset)-1px)] py-2">
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                placeholder="Coffee, lunch..."
-                className="min-w-0 flex-1 bg-transparent text-sm font-medium text-foreground outline-none placeholder:text-foreground-faint"
-                value={description}
-                onChange={(event) => setDescription(event.currentTarget.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') {
-                    submitExpense()
-                  }
-                }}
-              />
-              <div className="flex w-24 items-baseline gap-1">
-                <span className="text-xs text-foreground-faint">
-                  {defaultCurrency === 'PEN' ? 'S/' : '$'}
-                </span>
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  step="0.01"
-                  placeholder="0.00"
-                  className="min-w-0 flex-1 bg-transparent text-sm font-semibold text-foreground outline-none placeholder:text-foreground-faint [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                  value={amount}
-                  onChange={(event) => setAmount(event.currentTarget.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') {
-                      submitExpense()
-                    }
-                  }}
-                />
-              </div>
-              <Button
-                type="button"
-                size="icon-sm"
-                variant="secondary"
-                className="tap-target"
-                aria-label="Add expense"
-                disabled={actions.isWorking}
-                onClick={submitExpense}
-              >
-                <Plus className="h-4 w-4" />
-              </Button>
-            </div>
-            {addDay !== today || !today.startsWith(monthKey) ? (
-              <p className="text-muted-foreground mt-1.5 text-xs">
-                Adds to {formatDay(addDay)}
-              </p>
-            ) : null}
-            {error ? (
-              <p className="mt-2 text-xs text-destructive">{error}</p>
-            ) : null}
-          </div>
-
-          <div key="list" className="column-list mt-3">
+          <ExpenseScroll key="list">
             {emailExpenseImports.length && !selectedDay ? (
               <div className="mb-4">
                 <ColumnGroupHeading
@@ -916,19 +881,18 @@ export function DailyExpensesColumn({
                   key={day}
                   aria-label={formatDay(day)}
                   className={cn(
-                    'mb-2',
+                    'pb-3',
                     // A whole month would push the other sections out of reach.
                     !allDays && index >= PHONE_DAYS && 'max-lg:hidden',
                   )}
                 >
-                  <div className="border-border bg-card column-inset sticky top-0 z-1 flex h-7 items-center justify-between gap-3 border-b text-xs">
+                  <div className="column-inset sticky top-0 z-1 mb-1 flex h-8 items-center justify-between gap-3 rounded-sm bg-[color-mix(in_srgb,var(--foreground)_8%,var(--background))] text-xs">
                     <h3 className="font-medium">
                       {day === today
                         ? `Today, ${formatDay(day).split(', ')[1]}`
                         : formatDay(day)}
                     </h3>
-                    {/* Ends where the amounts below it end. */}
-                    <span className="mr-7 font-mono font-medium">
+                    <span className="font-mono font-medium">
                       {formatTotals(totalsOf(items), defaultCurrency)}
                     </span>
                   </div>
@@ -949,7 +913,7 @@ export function DailyExpensesColumn({
                 </section>
               ))
             ) : (
-              <p className="column-empty">
+              <p className="column-empty border-t-0">
                 {selectedDay
                   ? 'No expenses on this day.'
                   : `No expenses in ${formatMonth(monthKey)}.`}
@@ -967,14 +931,14 @@ export function DailyExpensesColumn({
             {days.length > PHONE_DAYS ? (
               <button
                 aria-expanded={allDays}
-                className="border-border-strong min-h-10 w-full rounded-sm border text-sm font-medium lg:hidden"
+                className="border-border-strong min-h-11 w-full rounded-sm border text-sm font-medium lg:hidden"
                 type="button"
                 onClick={() => setAllDays(!allDays)}
               >
                 {allDays ? 'Show fewer days' : `Show all ${days.length} days`}
               </button>
             ) : null}
-          </div>
+          </ExpenseScroll>
 
           <Dialog
             open={Boolean(selectedEmailImport)}
@@ -1110,6 +1074,6 @@ export function DailyExpensesColumn({
           </Dialog>
         </div>
       )}
-    </SectionPanel>
+    </section>
   )
 }

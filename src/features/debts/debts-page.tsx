@@ -25,7 +25,7 @@ const PAGE_CLASS =
 
 /** One column on a phone; expenses next to everything else from `lg` up. */
 const SECTIONS_CLASS =
-  'grid items-start gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-4 xl:grid-cols-[22.5rem_minmax(0,1fr)]'
+  'grid items-start gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-4 xl:grid-cols-[26.25rem_minmax(0,1fr)]'
 
 /**
  * On desktop the expenses take the height of the sections beside them, and
@@ -153,19 +153,12 @@ function DebtsView({
               <div className="lg:absolute lg:inset-0">
                 <DailyExpensesColumn
                   actions={actions}
-                  // New expenses go in the currency the page is shown in.
                   defaultCurrency={forecast.currency}
                   emailExpenseImports={data.emailExpenseImports}
                   expenses={data.expenses}
                   latestMonth={latestMonth}
                   monthKey={shownMonth}
                   selectedDay={expensesDay}
-                  onAdded={(day) => {
-                    // Keeps the month in view, and shows the new expense.
-                    if (!expensesDay) {
-                      showMonth(day.slice(0, 7))
-                    }
-                  }}
                   onClearDay={() => setSelectedDay(null)}
                   onShowMonth={showMonth}
                 />
@@ -237,7 +230,11 @@ function DebtsLoadingState({ view }: { view: DebtsViewMode }) {
       ) : (
         <div className={cn(SECTIONS_CLASS, 'animate-pulse')}>
           <div className={EXPENSES_CLASS}>
-            <LoadingPanel className="h-96 lg:absolute lg:inset-0 lg:h-auto" />
+            <div className="grid gap-3">
+              <div className="bg-muted h-11 w-32 rounded-sm" />
+              <div className="bg-muted h-8 rounded-sm" />
+              <div className="bg-muted mt-36 h-8 rounded-sm" />
+            </div>
           </div>
           <div className="contents lg:order-2 lg:grid lg:gap-4">
             <LoadingPanel className="order-1 h-[28rem]" />
