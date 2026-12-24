@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import type { ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, Receipt, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -8,6 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { ScrollArea } from '@/components/ui/scroll-area'
 import { Select } from '@/components/ui/select'
 import type { FinanceActions } from '@/features/finance/shared'
 import { formatCurrency } from '@/lib/finance'
@@ -450,7 +452,7 @@ function ExpenseCategoryChart({
 
   if (!rows.length) {
     return (
-      <div className="column-inset border-border border-t pt-4 pb-5">
+      <div className="column-inset pt-4 pb-5">
         <p className="text-xs font-medium text-foreground-faint">By category</p>
         <p className="mt-2 text-sm text-muted-foreground">
           No spending in {period}.
@@ -460,7 +462,7 @@ function ExpenseCategoryChart({
   }
 
   return (
-    <div className="column-inset border-border border-t pt-4 pb-5">
+    <div className="column-inset pt-4 pb-5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-xs font-medium text-foreground-faint">
@@ -599,7 +601,7 @@ function ExpenseLine({
   const { title, minutes } = parseExpenseDescription(expense.description)
 
   return (
-    <li className="group hover:bg-hover column-inset rounded-sm py-1.5 text-sm lg:py-1">
+    <li className="group hover:bg-hover column-inset py-1.5 text-sm lg:py-1">
       <div className="flex h-5 items-center justify-between gap-3">
         <span
           className="min-w-0 truncate font-medium"
@@ -633,6 +635,24 @@ function ExpenseLine({
         </Button>
       </div>
     </li>
+  )
+}
+
+/**
+ * From `lg` up this is the part of the column that scrolls. The scrollbar lies
+ * over the rows, against the frame, so it takes no width from them.
+ */
+function ExpenseScroll({ children }: { children: ReactNode }) {
+  return (
+    // Radix lays the content out as a table, which would not let text truncate.
+    <ScrollArea className="lg:min-h-0 lg:flex-1 [&>[data-radix-scroll-area-viewport]>div]:block!">
+      {/* The space at the end lets the last row clear the fade. */}
+      <div className="lg:pb-8">{children}</div>
+      <div
+        aria-hidden="true"
+        className="from-card pointer-events-none sticky bottom-0 -mt-10 h-10 bg-linear-to-t to-transparent max-lg:hidden"
+      />
+    </ScrollArea>
   )
 }
 
@@ -713,7 +733,8 @@ export function DailyExpensesColumn({
           ))}
         </div>
       }
-      bodyClassName="flex flex-col p-4 lg:flex-1"
+      // Rows reach the frame, and their text lines up with the header.
+      bodyClassName="flex flex-col [--column-inset:1rem] lg:flex-1"
       className="lg:h-full"
       icon={Receipt}
       summary={
@@ -727,17 +748,17 @@ export function DailyExpensesColumn({
       tone="expense"
     >
       {tab === 'charts' ? (
-        <div key="charts" className="column-list">
+        <ExpenseScroll key="charts">
           <ExpenseCategoryChart
             expenses={shownExpenses}
             period={
               selectedDay ? formatDay(selectedDay) : formatMonth(monthKey)
             }
           />
-        </div>
+        </ExpenseScroll>
       ) : (
         <div className="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
-          <div key="list" className="column-list">
+          <ExpenseScroll key="list">
             {emailExpenseImports.length && !selectedDay ? (
               <div className="mb-4">
                 <ColumnGroupHeading
@@ -785,7 +806,7 @@ export function DailyExpensesColumn({
                 {visibleEmailExpenseImports.map((item) => (
                   <div
                     key={item.id}
-                    className="column-row flex items-center gap-1"
+                    className="column-row flex items-center gap-1 rounded-none"
                   >
                     <button
                       type="button"
@@ -869,12 +890,12 @@ export function DailyExpensesColumn({
                   key={day}
                   aria-label={formatDay(day)}
                   className={cn(
-                    'mb-3',
+                    'pb-1.5',
                     // A whole month would push the other sections out of reach.
                     !allDays && index >= PHONE_DAYS && 'max-lg:hidden',
                   )}
                 >
-                  <div className="column-inset sticky top-0 z-1 mb-1 flex h-8 items-center justify-between gap-3 rounded-sm bg-[color-mix(in_srgb,var(--foreground)_7%,var(--card))] text-xs">
+                  <div className="column-inset sticky top-0 z-1 mb-1 flex h-8 items-center justify-between gap-3 bg-[color-mix(in_srgb,var(--foreground)_7%,var(--card))] text-xs">
                     <h3 className="font-medium">
                       {day === today
                         ? `Today, ${formatDay(day).split(', ')[1]}`
@@ -901,7 +922,7 @@ export function DailyExpensesColumn({
                 </section>
               ))
             ) : (
-              <p className="column-empty">
+              <p className="column-empty border-t-0">
                 {selectedDay
                   ? 'No expenses on this day.'
                   : `No expenses in ${formatMonth(monthKey)}.`}
@@ -919,14 +940,14 @@ export function DailyExpensesColumn({
             {days.length > PHONE_DAYS ? (
               <button
                 aria-expanded={allDays}
-                className="border-border-strong min-h-10 w-full rounded-sm border text-sm font-medium lg:hidden"
+                className="border-border bg-muted min-h-11 w-full border-t text-sm font-medium lg:hidden"
                 type="button"
                 onClick={() => setAllDays(!allDays)}
               >
                 {allDays ? 'Show fewer days' : `Show all ${days.length} days`}
               </button>
             ) : null}
-          </div>
+          </ExpenseScroll>
 
           <Dialog
             open={Boolean(selectedEmailImport)}
