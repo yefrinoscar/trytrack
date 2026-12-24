@@ -22,6 +22,14 @@ describe('parseExpenseDescription', () => {
     ).toEqual({ title: 'SA LISTO ARAMBURU II', minutes: 1280 })
   })
 
+  test('drops an operation that names the bank', () => {
+    expect(
+      parseExpenseDescription(
+        'DLC*UBER RIDES · 7:49 p. m. · operación BCP 151109',
+      ),
+    ).toEqual({ title: 'DLC*UBER RIDES', minutes: 1189 })
+  })
+
   test.each(['Lunch', 'Cafe 24', '16:04', 'op. 123', 'A·16:04', '· 16:04'])(
     'keeps %j as the title',
     (title) => {
@@ -70,16 +78,28 @@ describe('parseExpenseDescription', () => {
     'operación 123',
     'Operación N° 123',
     'op. N° 123',
+    'operación BCP 151109',
+    'operación BCP 036241',
+    'operacio\u0301n BCP 151109',
+    'Operación BBVA N° 00-12A',
+    'op. Yape 123',
+    'op. 12 extra',
+    'N° de operación 123',
+    'Nro. operación 123',
   ])('drops the operation %j', (segment) => {
     expect(titleOf(segment)).toBe('Shop')
   })
 
-  test.each(['op. abc', 'op.', 'opera2', 'shop 12', 'op. 12 extra'])(
-    'does not take %j for an operation',
-    (segment) => {
-      expect(titleOf(segment)).toBe(`Shop · ${segment}`)
-    },
-  )
+  test.each([
+    'op. abc',
+    'op.',
+    'opera2',
+    'shop 12',
+    'Open 24',
+    'operación BCP',
+  ])('does not take %j for an operation', (segment) => {
+    expect(titleOf(segment)).toBe(`Shop · ${segment}`)
+  })
 
   test('keeps unknown segments and repeated times in the title', () => {
     expect(
