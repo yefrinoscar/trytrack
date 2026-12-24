@@ -1,3 +1,4 @@
+import { parseExpenseDescription } from './expense-description'
 import { getDebtPlannedPayment } from './finance'
 import type {
   Debt,
@@ -206,7 +207,7 @@ export function buildMonthOutflow(
       add({
         id: `expense-${expense.id}`,
         kind: 'expense',
-        label: expense.description,
+        label: parseExpenseDescription(expense.description).title,
         amount: expense.amount,
         currency: expense.currency,
         day: dayOf(expense.spentAt),

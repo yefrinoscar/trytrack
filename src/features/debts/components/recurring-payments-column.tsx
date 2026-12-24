@@ -1,3 +1,4 @@
+import { parseExpenseDescription } from '@/lib/expense-description'
 import { dateKey } from '@/lib/month-forecast'
 import { useMemo } from 'react'
 import {
@@ -209,7 +210,7 @@ export function RecurringPaymentsColumn({
                       manualPaid && !detected
                         ? `Marked paid for ${currentMonth}`
                         : detected
-                          ? `Paid · matched "${detected.expense.description}" on ${detected.expense.spentAt}`
+                          ? `Paid · matched "${parseExpenseDescription(detected.expense.description).title}" on ${detected.expense.spentAt}`
                           : `Mark ${currentMonth} as paid`
                     const rowClassName = isCancelled
                       ? 'opacity-55 hover:opacity-80'

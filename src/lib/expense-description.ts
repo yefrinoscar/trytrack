@@ -3,14 +3,12 @@ export interface ExpenseDescriptionParts {
   title: string
   /** Minutes after midnight, or null. */
   minutes: number | null
-  /** Operation number as written, without the "op." prefix, or null. */
-  operation: string | null
 }
 
 // `\s` also matches the non-breaking spaces (U+00A0, U+202F) found in "p. m.".
 const SEPARATOR = /\s+·\s+/
 const TIME = /^(\d{1,2}):(\d{2})(?:\s*([ap])\.?\s*m\.?)?$/i
-const OPERATION = /^op(?:eraci[oó]n)?(?:\.\s*|\s+)(?:n[°º]\s*)?(\S*\d\S*)$/i
+const OPERATION = /^op(?:eraci[oó]n)?(?:\.\s*|\s+)(?:n[°º]\s*)?\S*\d\S*$/i
 
 function parseTime(segment: string) {
   const match = TIME.exec(segment)
@@ -25,26 +23,26 @@ function parseTime(segment: string) {
   return ((hours % 12) + (period === 'p' ? 12 : 0)) * 60 + minutes
 }
 
-/** Splits "Julio Alf* · 1:56 p. m. · op. 123456" into its parts. */
+/**
+ * Reads "Julio Alf* · 1:56 p. m. · op. 123456" as a title and a time. The
+ * operation number is the bank's reference and is never shown.
+ */
 export function parseExpenseDescription(
   description: string,
 ): ExpenseDescriptionParts {
   const [first, ...rest] = description.trim().split(SEPARATOR)
   const title = [first]
   let minutes: number | null = null
-  let operation: string | null = null
 
   for (const segment of rest) {
-    const time: number | null = minutes === null ? parseTime(segment) : null
-    const number: string | undefined =
-      operation === null ? OPERATION.exec(segment)?.[1] : undefined
+    if (OPERATION.test(segment)) continue
 
+    const time: number | null = minutes === null ? parseTime(segment) : null
     if (time !== null) minutes = time
-    else if (number) operation = number
     else title.push(segment)
   }
 
-  return { title: title.join(' · '), minutes, operation }
+  return { title: title.join(' · '), minutes }
 }
 
 /** 836 -> "1:56 PM" */

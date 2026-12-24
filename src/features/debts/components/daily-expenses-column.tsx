@@ -602,10 +602,7 @@ function ExpenseLine({
   return (
     <li className="group hover:bg-hover column-inset rounded-sm py-1.5 text-sm lg:py-1">
       <div className="flex h-5 items-center justify-between gap-3">
-        <span
-          className="min-w-0 truncate font-medium"
-          title={expense.description}
-        >
+        <span className="min-w-0 truncate font-medium" title={title}>
           {title}
         </span>
         <span className="shrink-0 font-mono text-[0.8125rem]">
@@ -622,7 +619,7 @@ function ExpenseLine({
           </span>
         </div>
         <Button
-          aria-label={`Delete ${expense.description}`}
+          aria-label={`Delete ${title}`}
           // With a mouse it shows on the row being pointed at.
           className="tap-target text-muted-foreground hover:text-foreground size-5 transition-opacity focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-visible:opacity-100"
           size="icon-xs"
