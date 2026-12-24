@@ -8,7 +8,9 @@ export interface ExpenseDescriptionParts {
 // `\s` also matches the non-breaking spaces (U+00A0, U+202F) found in "p. m.".
 const SEPARATOR = /\s+·\s+/
 const TIME = /^(\d{1,2}):(\d{2})(?:\s*([ap])\.?\s*m\.?)?$/i
-const OPERATION = /^op(?:eraci[oó]n)?(?:\.\s*|\s+)(?:n[°º]\s*)?\S*\d\S*$/i
+// The bank may come before the number: "operación BCP 151109".
+const OPERATION =
+  /^(?:(?:n[°º]|nro\.?|n[uú]mero)\s*(?:de\s+)?)?op(?:eraci[oó]n)?\b.*\d/i
 
 function parseTime(segment: string) {
   const match = TIME.exec(segment)
@@ -35,7 +37,7 @@ export function parseExpenseDescription(
   let minutes: number | null = null
 
   for (const segment of rest) {
-    if (OPERATION.test(segment)) continue
+    if (OPERATION.test(segment.normalize('NFC'))) continue
 
     const time: number | null = minutes === null ? parseTime(segment) : null
     if (time !== null) minutes = time
