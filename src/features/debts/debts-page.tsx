@@ -230,7 +230,11 @@ function DebtsLoadingState({ view }: { view: DebtsViewMode }) {
       ) : (
         <div className={cn(SECTIONS_CLASS, 'animate-pulse')}>
           <div className={EXPENSES_CLASS}>
-            <LoadingPanel className="h-96 lg:absolute lg:inset-0 lg:h-auto" />
+            <div className="grid gap-3">
+              <div className="bg-muted h-11 w-32 rounded-sm" />
+              <div className="bg-muted h-8 rounded-sm" />
+              <div className="bg-muted mt-36 h-8 rounded-sm" />
+            </div>
           </div>
           <div className="contents lg:order-2 lg:grid lg:gap-4">
             <LoadingPanel className="order-1 h-[28rem]" />

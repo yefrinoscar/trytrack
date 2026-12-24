@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
-import { ChevronLeft, ChevronRight, Receipt, Trash2 } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -24,7 +24,6 @@ import { formatDay, formatMonth, formatTotals } from '@/lib/month-format'
 import { cn } from '@/lib/utils'
 import { groupByDay } from '@/lib/month-forecast'
 import { ColumnGroupHeading } from './column-header'
-import { SectionPanel } from './section-panel'
 
 interface DailyExpensesColumnProps {
   expenses: Expense[]
@@ -601,7 +600,7 @@ function ExpenseLine({
   const { title, minutes } = parseExpenseDescription(expense.description)
 
   return (
-    <li className="group hover:bg-hover column-inset py-1.5 text-sm lg:py-1">
+    <li className="group hover:bg-hover column-inset rounded-sm py-1.5 text-sm lg:py-1">
       <div className="flex h-5 items-center justify-between gap-3">
         <span
           className="min-w-0 truncate font-medium"
@@ -640,7 +639,7 @@ function ExpenseLine({
 
 /**
  * From `lg` up this is the part of the column that scrolls. The scrollbar lies
- * over the rows, against the frame, so it takes no width from them.
+ * over the rows, at the edge, so it takes no width from them.
  */
 function ExpenseScroll({ children }: { children: ReactNode }) {
   return (
@@ -650,7 +649,7 @@ function ExpenseScroll({ children }: { children: ReactNode }) {
       <div className="lg:pb-8">{children}</div>
       <div
         aria-hidden="true"
-        className="from-card pointer-events-none sticky bottom-0 -mt-10 h-10 bg-linear-to-t to-transparent max-lg:hidden"
+        className="from-background pointer-events-none sticky bottom-0 z-2 -mt-10 h-10 bg-linear-to-t to-transparent max-lg:hidden"
       />
     </ScrollArea>
   )
@@ -711,20 +710,26 @@ export function DailyExpensesColumn({
   }, [emailReviewPageCount])
 
   return (
-    <SectionPanel
-      action={
-        <div className="touch-tall border-border-strong flex h-8 shrink-0 rounded-sm border p-0.5">
+    // No frame: the list sits on the page, and only the day headings have a tone.
+    <section aria-label="Expenses" className="flex min-w-0 flex-col lg:h-full">
+      <header className="column-inset flex min-h-13 shrink-0 items-center justify-between gap-3 pb-2">
+        <div className="min-w-0">
+          <h2 className="text-lg leading-6 font-medium">Expenses</h2>
+          <p className="font-mono text-xs leading-4">
+            {formatTotals(totalsOf(shownExpenses), defaultCurrency)}
+          </p>
+        </div>
+        <div className="flex shrink-0 gap-4">
           {EXPENSE_TABS.map(({ key, label }) => (
             <button
               key={key}
               type="button"
               aria-pressed={tab === key}
-              // The ::after reaches the frame, so the whole height is tappable.
               className={cn(
-                'relative rounded-[5px] px-3 lg:max-xl:px-2 text-sm font-medium transition-colors after:absolute after:inset-x-0 after:-inset-y-[3px]',
+                'touch-tall border-b-2 py-1 text-sm font-medium transition-colors',
                 tab === key
-                  ? 'bg-hover text-foreground'
-                  : 'text-muted-foreground hover:text-foreground',
+                  ? 'border-foreground text-foreground'
+                  : 'text-muted-foreground hover:text-foreground border-transparent',
               )}
               onClick={() => setTab(key)}
             >
@@ -732,21 +737,7 @@ export function DailyExpensesColumn({
             </button>
           ))}
         </div>
-      }
-      // Rows reach the frame, and their text lines up with the header.
-      bodyClassName="flex flex-col [--column-inset:1rem] lg:flex-1"
-      className="lg:h-full"
-      icon={Receipt}
-      summary={
-        <>
-          <span className="text-foreground font-mono">
-            {formatTotals(totalsOf(shownExpenses), defaultCurrency)}
-          </span>
-        </>
-      }
-      title="Expenses"
-      tone="expense"
-    >
+      </header>
       {tab === 'charts' ? (
         <ExpenseScroll key="charts">
           <ExpenseCategoryChart
@@ -806,7 +797,7 @@ export function DailyExpensesColumn({
                 {visibleEmailExpenseImports.map((item) => (
                   <div
                     key={item.id}
-                    className="column-row flex items-center gap-1 rounded-none"
+                    className="column-row flex items-center gap-1"
                   >
                     <button
                       type="button"
@@ -890,12 +881,12 @@ export function DailyExpensesColumn({
                   key={day}
                   aria-label={formatDay(day)}
                   className={cn(
-                    'pb-1.5',
+                    'pb-3',
                     // A whole month would push the other sections out of reach.
                     !allDays && index >= PHONE_DAYS && 'max-lg:hidden',
                   )}
                 >
-                  <div className="column-inset sticky top-0 z-1 mb-1 flex h-8 items-center justify-between gap-3 bg-[color-mix(in_srgb,var(--foreground)_7%,var(--card))] text-xs">
+                  <div className="column-inset sticky top-0 z-1 mb-1 flex h-8 items-center justify-between gap-3 rounded-sm bg-[color-mix(in_srgb,var(--foreground)_8%,var(--background))] text-xs">
                     <h3 className="font-medium">
                       {day === today
                         ? `Today, ${formatDay(day).split(', ')[1]}`
@@ -940,7 +931,7 @@ export function DailyExpensesColumn({
             {days.length > PHONE_DAYS ? (
               <button
                 aria-expanded={allDays}
-                className="border-border bg-muted min-h-11 w-full border-t text-sm font-medium lg:hidden"
+                className="border-border-strong min-h-11 w-full rounded-sm border text-sm font-medium lg:hidden"
                 type="button"
                 onClick={() => setAllDays(!allDays)}
               >
@@ -1083,6 +1074,6 @@ export function DailyExpensesColumn({
           </Dialog>
         </div>
       )}
-    </SectionPanel>
+    </section>
   )
 }
