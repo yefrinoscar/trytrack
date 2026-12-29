@@ -1,3 +1,5 @@
+import { isPaymentDate, matchingRecurringBills } from '#/lib/recurring-match'
+import { listForApi, setCheckForApi } from '#/server/api/recurringPayments'
 import { createFileRoute } from '@tanstack/react-router'
 import {
   createForUser,
@@ -35,6 +37,7 @@ import {
  */
 
 type Payload = {
+  detectRecurring?: unknown
   email?: unknown
   amount?: unknown
   currency?: unknown
@@ -44,7 +47,6 @@ type Payload = {
   spentAt?: unknown
 }
 
-const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 const CURRENCY_PATTERN = /^[A-Za-z]{3}$/
 
 export async function handleCreateExpense(request: Request) {
@@ -82,7 +84,12 @@ export async function handleCreateExpense(request: Request) {
   const fields: Record<string, string> = {}
   if (!email) fields.email = 'Required.'
   if (!description) fields.description = 'Required.'
-  if (!Number.isFinite(amount) || amount <= 0) {
+  if (
+    payload.detectRecurring !== undefined &&
+    typeof payload.detectRecurring !== 'boolean'
+  )
+    fields.detectRecurring = 'Must be a boolean.'
+  if (!Number.isFinite(amount * 100) || Math.round(amount * 100) <= 0) {
     fields.amount = 'Required. Must be a number greater than 0.'
   }
   if (!currency) {
@@ -92,7 +99,7 @@ export async function handleCreateExpense(request: Request) {
   }
   if (!spentAt) {
     fields.spentAt = 'Required.'
-  } else if (!DATE_PATTERN.test(spentAt)) {
+  } else if (!isPaymentDate(spentAt)) {
     fields.spentAt = 'Must use YYYY-MM-DD format.'
   }
 
@@ -103,6 +110,49 @@ export async function handleCreateExpense(request: Request) {
   const user = await findUserByEmail(email)
   if (!user) {
     return json({ error: `No account found for ${email}.` }, 404)
+  }
+
+  if (payload.detectRecurring !== false) {
+    const matches = matchingRecurringBills(await listForApi(user.id), {
+      merchant,
+      description,
+      currency,
+      spentAt,
+    })
+    if (matches.length > 1)
+      return json(
+        {
+          error: 'Multiple recurring payments match.',
+          ids: matches.map((p) => p.id),
+        },
+        409,
+      )
+    const payment = matches[0]
+    if (payment) {
+      const month = spentAt.slice(0, 7)
+      const result = await setCheckForApi({
+        userId: user.id,
+        id: payment.id,
+        month,
+        paid: true,
+        amount: Math.round(amount * 100) / 100,
+        paidAt: spentAt,
+        automatic: true,
+      })
+      if (result !== true)
+        return json(
+          {
+            error: 'Review the recurring payment for this month.',
+            recurringPaymentId: payment.id,
+            month,
+          },
+          409,
+        )
+      return json(
+        { ok: true, recurringPaymentId: payment.id, month, paid: true },
+        200,
+      )
+    }
   }
 
   const id = await createForUser({

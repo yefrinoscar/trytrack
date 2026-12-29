@@ -27,7 +27,11 @@ Notes:
 
 ## POST /api/v1/expenses
 
-Creates one expense.
+Checks for a [recurring payment](api-recurring-payments.md) first. A unique
+active match by normalized merchant or description and currency records the
+actual monthly payment (200). Ambiguous or conflicting matches return 409.
+Neither creates an expense. Otherwise one daily expense is created (201).
+Set `detectRecurring: false` to force a daily expense.
 
 ### Request body
 

@@ -114,3 +114,47 @@ export function detectRecurringMatches(
 
   return matches
 }
+
+export function isPaymentDate(value: string) {
+  return (
+    /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    Number.isFinite(Date.parse(value)) &&
+    new Date(value).toISOString().slice(0, 10) === value
+  )
+}
+
+// Persist only exact identities. The looser UI hints can match unrelated purchases.
+export function matchingRecurringBills<
+  T extends Pick<
+    RecurringPayment,
+    'name' | 'currency' | 'startDate' | 'dueDay'
+  > & { status: string; endDate?: string | null },
+>(
+  payments: T[],
+  expense: {
+    merchant: string
+    description: string
+    spentAt: string
+    currency: string
+  },
+) {
+  const month = expense.spentAt.slice(0, 7)
+  const last = new Date(
+    Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0),
+  ).getUTCDate()
+  const names = [
+    normalize(expense.merchant),
+    normalize(expense.description),
+  ].filter(Boolean)
+  return payments.filter((payment) => {
+    const due =
+      month + '-' + String(Math.min(last, payment.dueDay)).padStart(2, '0')
+    return (
+      payment.status === 'active' &&
+      payment.currency.toUpperCase() === expense.currency &&
+      payment.startDate <= due &&
+      (!payment.endDate || payment.endDate >= due) &&
+      names.includes(normalize(payment.name))
+    )
+  })
+}

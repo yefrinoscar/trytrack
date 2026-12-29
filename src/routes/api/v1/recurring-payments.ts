@@ -1,7 +1,9 @@
+import { isPaymentDate } from '#/lib/recurring-match'
 import { createFileRoute } from '@tanstack/react-router'
 import {
   createForApi,
   listChecksForApi,
+  listForApi,
   removeByIdForApi,
   removeMatchingForApi,
   setCheckForApi,
@@ -234,19 +236,35 @@ export async function handlePatchRecurringPayment(request: Request) {
     return jsonResponse({ error: 'Body must be valid JSON.' }, 400)
   }
 
+  if (!body || typeof body !== 'object')
+    return jsonResponse({ error: 'Expected an object.' }, 422)
   const email = asTrimmedString(body.email).toLowerCase()
   const id = asTrimmedString(body.id)
   const month =
     asTrimmedString(body.month) || new Date().toISOString().slice(0, 7)
   const paid = body.paid
+  const amount =
+    typeof body.amount === 'number'
+      ? Math.round(body.amount * 100) / 100
+      : undefined
+  const paidAt = asTrimmedString(body.paidAt)
 
   const fields: Record<string, string> = {}
   if (!email) fields.email = 'Required.'
+  if (
+    body.amount !== undefined &&
+    (!paid || !amount || !Number.isFinite(amount) || amount <= 0)
+  )
+    fields.amount = 'Provide a positive amount only when paid.'
+  if (body.paidAt !== undefined && (!paid || !isPaymentDate(paidAt)))
+    fields.paidAt = 'Provide a valid YYYY-MM-DD only when paid.'
+  if (body.month !== undefined && !asTrimmedString(body.month))
+    fields.month = 'Must use YYYY-MM format.'
   if (!id) fields.id = 'Required.'
   if (typeof paid !== 'boolean') {
     fields.paid = 'Required. Must be true or false.'
   }
-  if (!/^\d{4}-\d{2}$/.test(month)) {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
     fields.month = 'Must use YYYY-MM format.'
   }
 
@@ -264,6 +282,8 @@ export async function handlePatchRecurringPayment(request: Request) {
     id,
     month,
     paid: paid as boolean,
+    amount,
+    paidAt: paidAt || undefined,
   })
 
   if (!ok) {
@@ -304,7 +324,7 @@ export async function handleListRecurringPaymentChecks(request: Request) {
     return jsonResponse({ error: 'Provide ?email=.' }, 422)
   }
 
-  if (!/^\d{4}-\d{2}$/.test(month)) {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
     return jsonResponse({ error: 'month must use YYYY-MM format.' }, 422)
   }
 
@@ -313,11 +333,39 @@ export async function handleListRecurringPaymentChecks(request: Request) {
     return jsonResponse({ error: `No account found for ${email}.` }, 404)
   }
 
-  const checks = await listChecksForApi({ userId: user.id, month })
+  const [checks, payments] = await Promise.all([
+    listChecksForApi({ userId: user.id, month }),
+    listForApi(user.id),
+  ])
+  const paidIds = new Set(checks.map((check) => check.recurringPaymentId))
 
   return jsonResponse({
     ok: true,
     month,
+    payments: payments.map(
+      ({
+        id,
+        name,
+        amount,
+        currency,
+        dueDay,
+        startDate,
+        endDate,
+        status,
+        category,
+      }) => ({
+        id,
+        name,
+        amount,
+        currency,
+        dueDay,
+        startDate,
+        endDate,
+        status,
+        category,
+        paid: paidIds.has(id),
+      }),
+    ),
     paid: checks.map((check) => ({
       id: check.id,
       recurringPaymentId: check.recurringPaymentId,

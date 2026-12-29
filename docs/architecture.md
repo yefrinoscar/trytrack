@@ -25,7 +25,7 @@ posts `{ path, args }` to the RPC server function. `src/server/rpc.server.ts`
 maps those paths onto `src/server/api/*.ts`. The path strings live in
 `src/lib/api-paths.ts` (`api.debts.listByUser`, …).
 
-The public API is documented in `docs/api-expenses.md` and `docs/api-debts.md`.
+The public API is documented in `docs/api-expenses.md`, `docs/api-debts.md` and [recurring payments](api-recurring-payments.md).
 It has no session, so its data functions (`*ForApi`) take the `userId` resolved
 from the request's `email` and must never be added to the RPC map.
 
