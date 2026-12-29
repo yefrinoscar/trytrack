@@ -36,6 +36,19 @@ export function addExpense(
   return { ...data, expenses: [expense, ...data.expenses] }
 }
 
+export function setExpenseCategory(
+  data: DashboardData,
+  id: string,
+  category: string,
+): DashboardData {
+  return {
+    ...data,
+    expenses: data.expenses.map((expense) =>
+      expense.id === id ? { ...expense, category } : expense,
+    ),
+  }
+}
+
 export function removeExpense(data: DashboardData, id: string): DashboardData {
   return {
     ...data,

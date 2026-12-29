@@ -12,6 +12,7 @@ import {
   putRecurringPayment,
   putRecurringPaymentCheck,
   removeExpense,
+  setExpenseCategory,
   removeRecurringPayment,
   replaceRecurringPaymentId,
   toggleRecurringPaymentCheck,
@@ -1512,6 +1513,35 @@ export function useFinanceActions() {
     onSettled: invalidateDashboardWhenIdle,
   })
 
+  const updateExpenseCategoryMutation = useMutation({
+    mutationKey: [...OPTIMISTIC_MUTATION_KEY, 'expense-category'],
+    mutationFn: async ({ id, category }: Pick<Expense, 'id' | 'category'>) => {
+      await apiClient.mutation(api.expenses.update, {
+        id: id as Id<'expenses'>,
+        category,
+      })
+    },
+    onMutate: async ({
+      id,
+      category,
+    }): Promise<FinanceDashboardMutationContext> => {
+      await queryClient.cancelQueries({ queryKey: DASHBOARD_QUERY_KEY })
+      const data = queryClient.getQueryData<DashboardData>(DASHBOARD_QUERY_KEY)
+      const previous = data?.expenses.find((item) => item.id === id)
+      if (!data || !previous) return {}
+
+      syncCache(setExpenseCategory(data, id, category))
+      return {
+        rollback: (current) =>
+          current.expenses.find((item) => item.id === id)?.category === category
+            ? setExpenseCategory(current, id, previous.category)
+            : current,
+      }
+    },
+    onError: (_error, _input, context) => applyRollback(context),
+    onSettled: invalidateDashboardWhenIdle,
+  })
+
   const removeItemMutation = useMutation({
     mutationKey: REMOVE_ITEM_MUTATION_KEY,
     mutationFn: async ({
@@ -2398,6 +2428,7 @@ export function useFinanceActions() {
       removeItem: removeItemMutation.mutateAsync,
       confirmEmailExpenseImport: confirmEmailExpenseImportMutation.mutateAsync,
       dismissEmailExpenseImport: dismissEmailExpenseImportMutation.mutateAsync,
+      updateExpenseCategory: updateExpenseCategoryMutation.mutateAsync,
       updateEmailExpenseImportCategory:
         updateEmailExpenseImportCategoryMutation.mutateAsync,
       updateDebt: updateDebtMutation.mutateAsync,
@@ -2445,6 +2476,7 @@ export function useFinanceActions() {
       createRecurringPaymentMutation.mutateAsync,
       dismissEmailExpenseImportMutation.isPending,
       dismissEmailExpenseImportMutation.mutateAsync,
+      updateExpenseCategoryMutation.mutateAsync,
       updateEmailExpenseImportCategoryMutation.isPending,
       updateEmailExpenseImportCategoryMutation.mutateAsync,
       payCustomAmountMutation.isPending,

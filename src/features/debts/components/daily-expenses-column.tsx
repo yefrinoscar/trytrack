@@ -9,6 +9,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Select } from '@/components/ui/select'
 import type { FinanceActions } from '@/features/finance/shared'
@@ -116,12 +123,13 @@ const EXPENSE_TABS = [
   { key: 'charts', label: 'Categories' },
 ] as const
 
-const EMAIL_EXPENSE_CATEGORIES = [
+const EXPENSE_CATEGORIES = [
   'Food',
   'Health',
   'Gifts',
   'Entertainment',
   'Software',
+  'Subscription',
   'Groceries',
   'Transport',
   'Utilities',
@@ -575,26 +583,92 @@ function DetailRow({
   )
 }
 
-/** The category's name on its own colour. */
-function CategoryTag({ category }: { category: string }) {
+function CategoryTag({
+  expense,
+  title,
+  categories,
+  onChange,
+}: {
+  expense: Expense
+  title: string
+  categories: string[]
+  onChange: FinanceActions['updateExpenseCategory']
+}) {
+  const [status, setStatus] = useState<'idle' | 'saving' | 'error'>('idle')
+  const category = expense.category.trim()
+
+  async function save(next: string) {
+    if (next === category) return
+    setStatus('saving')
+    try {
+      await onChange({ id: expense.id, category: next })
+      setStatus('idle')
+    } catch {
+      setStatus('error')
+    }
+  }
+
   return (
-    <span
-      // The page background reads on every category colour, in both themes.
-      className="text-background h-[1.125rem] min-w-0 truncate rounded-[5px] px-1.5 text-[0.6875rem] leading-[1.125rem] font-medium"
-      style={{ background: `var(${categoryColorVar(category)})` }}
-      title={category}
-    >
-      {category}
-    </span>
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          aria-label={`Change category for ${title}, currently ${category || 'Uncategorized'}`}
+          title="Change category"
+          disabled={
+            status === 'saving' || expense.id.startsWith('temp-expense-')
+          }
+          className="tap-target text-background focus-visible:ring-ring flex h-[1.125rem] min-w-0 cursor-pointer items-center rounded-[5px] px-1.5 text-[0.6875rem] font-medium hover:brightness-110 focus-visible:ring-2 focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-70"
+          style={{
+            background: `var(${categoryColorVar(category || 'Other')})`,
+          }}
+        >
+          <span className="truncate">{category || 'Uncategorized'}</span>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="start"
+          collisionPadding={8}
+          className="max-h-[min(22rem,var(--radix-dropdown-menu-content-available-height))] w-48 overflow-y-auto"
+        >
+          <DropdownMenuRadioGroup
+            value={category}
+            onValueChange={(value) => void save(value)}
+          >
+            {categories.map((name) => (
+              <DropdownMenuRadioItem
+                key={name}
+                value={name}
+                className="cursor-pointer gap-2 py-2 text-sm"
+              >
+                <span
+                  aria-hidden
+                  className="size-2.5 shrink-0 rounded-full"
+                  style={{ background: `var(${categoryColorVar(name)})` }}
+                />
+                <span className="truncate">{name}</span>
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {status === 'error' && (
+        <span role="alert" className="text-destructive">
+          Category not saved
+        </span>
+      )}
+    </>
   )
 }
 
 /** One expense: what and how much, then category and when. */
 function ExpenseLine({
   expense,
+  categories,
+  onCategoryChange,
   onRemove,
 }: {
   expense: Expense
+  categories: string[]
+  onCategoryChange: FinanceActions['updateExpenseCategory']
   onRemove: () => void
 }) {
   const { title, minutes } = parseExpenseDescription(expense.description)
@@ -611,9 +685,12 @@ function ExpenseLine({
       </div>
       <div className="flex h-5 items-center gap-2">
         <div className="text-muted-foreground flex min-w-0 flex-1 items-center gap-2 text-xs">
-          {expense.category ? (
-            <CategoryTag category={expense.category} />
-          ) : null}
+          <CategoryTag
+            expense={expense}
+            title={title}
+            categories={categories}
+            onChange={onCategoryChange}
+          />
           <span className="shrink-0 whitespace-nowrap">
             {formatSpentAt(expense.spentAt, minutes)}
           </span>
@@ -675,6 +752,14 @@ export function DailyExpensesColumn({
   const [selectedEmailImport, setSelectedEmailImport] =
     useState<EmailExpenseImport | null>(null)
   const today = todayKey()
+  const categories = useMemo(() => {
+    const names = new Set(EXPENSE_CATEGORIES)
+    for (const expense of expenses) {
+      const name = expense.category.trim()
+      if (name) names.add(name)
+    }
+    return [...names].sort((a, b) => a.localeCompare(b))
+  }, [expenses])
   const shownExpenses = useMemo(
     () =>
       sortByMostRecent(
@@ -898,6 +983,8 @@ export function DailyExpensesColumn({
                       <ExpenseLine
                         key={expense.id}
                         expense={expense}
+                        categories={categories}
+                        onCategoryChange={actions.updateExpenseCategory}
                         onRemove={() => {
                           void actions.removeItem({
                             kind: 'expenses',
@@ -1058,7 +1145,7 @@ export function DailyExpensesColumn({
                         })
                       }}
                     >
-                      {EMAIL_EXPENSE_CATEGORIES.map((category) => (
+                      {EXPENSE_CATEGORIES.map((category) => (
                         <option key={category} value={category}>
                           {category}
                         </option>

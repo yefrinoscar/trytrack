@@ -227,6 +227,46 @@ describe('useFinanceActions optimistic mutations', () => {
     vi.unstubAllGlobals()
   })
 
+  it('saves only the category and rolls back only the failed expense', async () => {
+    const expense = {
+      id: 'a',
+      amount: 5,
+      currency: 'USD',
+      category: 'Food',
+      description: 'Coffee',
+      spentAt: '2026-03-31',
+      createdAt: '2026-03-31T12:00:00Z',
+    }
+    client.setQueryData(DASHBOARD_QUERY_KEY, {
+      ...dashboard(),
+      expenses: [expense, { ...expense, id: 'b' }],
+    })
+    const { actions, invalidate } = setup()
+    const failing = actions()
+      .updateExpenseCategory({ id: 'a', category: 'Other' })
+      .catch((error: Error) => error.message)
+    const saved = actions().updateExpenseCategory({
+      id: 'b',
+      category: 'Groceries',
+    })
+    await flush()
+    expect(data().expenses.map((item) => item.category)).toEqual([
+      'Other',
+      'Groceries',
+    ])
+    expect(requests[1]).toMatchObject({ path: 'expenses.update' })
+    expect(requests[1]!.args).toEqual({ id: 'b', category: 'Groceries' })
+    requests[1]!.resolve()
+    await saved
+    requests[0]!.reject(new Error('offline'))
+    expect(await failing).toBe('offline')
+    expect(data().expenses).toEqual([
+      expense,
+      { ...expense, id: 'b', category: 'Groceries' },
+    ])
+    expect(invalidate).toHaveBeenCalledTimes(1)
+  })
+
   it('shows same-row toggles at once, sends them in order, refetches once', async () => {
     const { actions, invalidate } = setup()
 
