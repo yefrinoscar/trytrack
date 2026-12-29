@@ -68,12 +68,12 @@ export function RecurringPaymentsColumn({
 }: RecurringPaymentsColumnProps) {
   const today = dateKey(new Date())
   const isPast = currentMonth < today.slice(0, 7)
-  const manuallyPaidIds = useMemo(
+  const paidAmounts = useMemo(
     () =>
-      new Set(
+      new Map(
         recurringPaymentChecks
           .filter((check) => check.month === currentMonth)
-          .map((check) => check.recurringPaymentId),
+          .map((check) => [check.recurringPaymentId, check.amount]),
       ),
     [recurringPaymentChecks, currentMonth],
   )
@@ -123,7 +123,7 @@ export function RecurringPaymentsColumn({
       const day = Math.min(lastDay, Math.max(1, Math.round(payment.dueDay)))
       const date = currentMonth + '-' + String(day).padStart(2, '0')
       const paid =
-        manuallyPaidIds.has(payment.id) || detectedMatches.has(payment.id)
+        paidAmounts.has(payment.id) || detectedMatches.has(payment.id)
       const group =
         payment.status === 'paused'
           ? 'Paused'
@@ -152,7 +152,7 @@ export function RecurringPaymentsColumn({
     const total = formatTotals(
       sumByCurrency(
         items.map(({ payment }) => ({
-          amount: payment.amount,
+          amount: paidAmounts.get(payment.id) ?? payment.amount,
           currency: payment.currency.toUpperCase(),
         })),
       ),
@@ -202,7 +202,7 @@ export function RecurringPaymentsColumn({
                   {section.items.map(({ payment, date, day }) => {
                     const isPaused = payment.status === 'paused'
                     const isCancelled = payment.status === 'cancelled'
-                    const manualPaid = manuallyPaidIds.has(payment.id)
+                    const manualPaid = paidAmounts.has(payment.id)
                     const detected = detectedMatches.get(payment.id) ?? null
                     const isPaid = manualPaid || Boolean(detected)
                     const isMatchOnly = Boolean(detected)
@@ -250,7 +250,9 @@ export function RecurringPaymentsColumn({
                                   : ''
                               }`}
                               currency={payment.currency}
-                              value={payment.amount}
+                              value={
+                                paidAmounts.get(payment.id) ?? payment.amount
+                              }
                             />
                           </button>
                           {!isCancelled ? (

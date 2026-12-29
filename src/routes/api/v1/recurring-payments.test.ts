@@ -167,3 +167,87 @@ describe('public recurring payments API', () => {
     expect(await res.json()).toEqual({ ok: true, deleted: 2 })
   })
 })
+
+test('records variable bills once without daily spending and supports explicit corrections', async () => {
+  const { handleCreateExpense } = await import('./expenses')
+  const { handlePatchRecurringPayment, handleListRecurringPaymentChecks } =
+    await import('./recurring-payments')
+  const { getDb } = await import('#/server/db/client')
+  const { expenses } = await import('#/server/db/schema')
+  const { id } = (await (
+    await post({ ...valid, name: 'Energía Sur' })
+  ).json()) as { id: string }
+  const headers = {
+    authorization: 'Bearer ' + KEY,
+    'content-type': 'application/json',
+  }
+  const url = 'https://trytrack.test/api/v1/recurring-payments'
+  const list = async (month: string) =>
+    (
+      await handleListRecurringPaymentChecks(
+        new Request(url + '?email=' + EMAIL + '&month=' + month, { headers }),
+      )
+    ).json()
+  const patch = (fields: Record<string, unknown>) =>
+    handlePatchRecurringPayment(
+      new Request(url, {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({
+          email: EMAIL,
+          id,
+          month: '2026-09',
+          paid: true,
+          ...fields,
+        }),
+      }),
+    )
+  const charge = (spentAt: string, amount: number) =>
+    handleCreateExpense(
+      new Request('https://trytrack.test/api/v1/expenses', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          email: EMAIL,
+          merchant: 'ENERGIA SUR',
+          description: 'Recibo',
+          spentAt,
+          amount,
+          currency: 'PEN',
+        }),
+      }),
+    )
+  expect(await list('2026-09')).toMatchObject({
+    payments: expect.arrayContaining([
+      expect.objectContaining({ id, paid: false }),
+    ]),
+  })
+  for (const date of ['2026-09-08', '2026-09-08', '2026-10-05']) {
+    expect((await charge(date, date.includes('-09-') ? 82.4 : 91)).status).toBe(
+      200,
+    )
+  }
+  expect((await charge('2026-09-08', 99)).status).toBe(409)
+  expect(await list('2026-09')).toMatchObject({
+    paid: [{ recurringPaymentId: id, amount: 82.4, paidAt: '2026-09-08' }],
+  })
+  expect((await patch({ amount: 0 })).status).toBe(422)
+  expect((await patch({ month: '2026-13' })).status).toBe(422)
+  expect((await patch({ paidAt: '2026-02-30' })).status).toBe(422)
+  expect((await patch({ amount: 85 })).status).toBe(200)
+  expect((await patch({})).status).toBe(200)
+  expect(await list('2026-09')).toMatchObject({
+    paid: [{ amount: 85, paidAt: '2026-09-08' }],
+  })
+  expect(await list('2026-10')).toMatchObject({
+    paid: [{ amount: 91 }],
+    payments: expect.arrayContaining([
+      expect.objectContaining({ id, paid: true, amount: 15.99 }),
+    ]),
+  })
+  expect((await patch({ paid: false })).status).toBe(200)
+  expect(await list('2026-09')).toMatchObject({ paid: [] })
+  await post({ ...valid, name: 'Energia Sur' })
+  expect((await charge('2026-11-05', 100)).status).toBe(409)
+  expect(await (await getDb()).select().from(expenses)).toHaveLength(0)
+})

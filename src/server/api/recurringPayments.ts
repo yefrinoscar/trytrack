@@ -190,6 +190,15 @@ export async function setCheck(args: {
 /* Session-less helpers used by the public API                         */
 /* ------------------------------------------------------------------ */
 
+export async function listForApi(userId: string) {
+  const db = await getDb()
+  return db
+    .select()
+    .from(recurringPayments)
+    .where(eq(recurringPayments.userId, userId))
+    .orderBy(asc(recurringPayments.dueDay))
+}
+
 /** Checks for an account in a month, without a browser session. */
 export async function listChecksForApi(args: {
   userId: string
@@ -217,6 +226,8 @@ export async function setCheckForApi(args: {
   month: string
   paid: boolean
   amount?: number
+  paidAt?: string
+  automatic?: boolean
 }) {
   const db = await getDb()
   const [payment] = await db
@@ -229,40 +240,40 @@ export async function setCheckForApi(args: {
     return false
   }
 
-  const existing = await db
-    .select()
-    .from(recurringPaymentChecks)
-    .where(
-      and(
-        eq(recurringPaymentChecks.recurringPaymentId, args.id),
-        eq(recurringPaymentChecks.month, args.month),
-      ),
-    )
-    .limit(1)
-
+  const checks = recurringPaymentChecks
+  const where = and(
+    eq(checks.userId, args.userId),
+    eq(checks.recurringPaymentId, args.id),
+    eq(checks.month, args.month),
+  )
   if (!args.paid) {
-    if (existing.length) {
-      await db
-        .delete(recurringPaymentChecks)
-        .where(eq(recurringPaymentChecks.id, existing[0]!.id))
-    }
+    await db.delete(checks).where(where)
     return true
   }
 
-  if (existing.length) {
-    return true
-  }
-
-  await db.insert(recurringPaymentChecks).values({
+  const insert = db.insert(checks).values({
     id: newId(),
     userId: payment.userId,
     recurringPaymentId: args.id,
     month: args.month,
     amount: args.amount ?? payment.amount,
-    paidAt: new Date().toISOString().slice(0, 10),
+    paidAt: args.paidAt ?? new Date().toISOString().slice(0, 10),
     createdAt: Date.now(),
   })
-
+  const target = [checks.recurringPaymentId, checks.month]
+  if (args.automatic || (args.amount === undefined && !args.paidAt)) {
+    await insert.onConflictDoNothing({ target })
+    if (args.automatic) {
+      const [saved] = await db.select().from(checks).where(where)
+      if (saved?.amount !== args.amount || saved?.paidAt !== args.paidAt)
+        return 'conflict'
+    }
+  } else {
+    await insert.onConflictDoUpdate({
+      target,
+      set: { amount: args.amount, paidAt: args.paidAt },
+    })
+  }
   return true
 }
 
