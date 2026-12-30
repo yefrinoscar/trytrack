@@ -1,6 +1,6 @@
 # Expense API
 
-Public API to create and delete expenses without a browser session.
+Public API to list, create and delete expenses without a browser session.
 
 - **Base URL**: `https://trytrack.yefri.workers.dev`
 - **Path**: `/api/v1/expenses`
@@ -24,6 +24,53 @@ Notes:
   so the endpoint can never run unprotected.
 
 ---
+
+## GET /api/v1/expenses
+
+Lists confirmed expenses for the required account email. Use the same Bearer key as POST.
+
+```bash
+curl -sS -G https://trytrack.yefri.workers.dev/api/v1/expenses \
+  -H "Authorization: Bearer $EXPENSES_API_KEY" \
+  --data-urlencode "email=$ACCOUNT_EMAIL" \
+  --data-urlencode "month=2026-12" \
+  --data-urlencode "category=Other (provisional)"
+```
+
+Optional filters combine with AND. Use `month=YYYY-MM` or inclusive `from` and/or
+`to` dates in YYYY-MM-DD format. Category matches exactly, including parentheses.
+`currency` accepts a three-letter code such as PEN or USD.
+
+The JSON response contains `ok`, `count`, `totals` by original currency and
+`expenses` ordered by most recent date first. Each expense includes `id`,
+`spentAt`, `amount`, `currency`, `category`, `merchant` and `description`.
+An empty result returns 200 with `expenses: []` and `totals: {}`.
+Invalid dates or a missing email return 422. An unknown account returns 404.
+
+### Example response
+
+```json
+{
+  "ok": true,
+  "count": 1,
+  "totals": { "PEN": 42.5 },
+  "expenses": [
+    {
+      "id": "example-id",
+      "spentAt": "2026-12-10",
+      "amount": 42.5,
+      "currency": "PEN",
+      "category": "Other (provisional)",
+      "merchant": null,
+      "description": "Gift"
+    }
+  ]
+}
+```
+
+Omit all filters except `email` to list the account's full expense history.
+For reconciliation, use `totals.PEN` and `totals.USD` separately. The API applies
+no exchange rate. Pending email imports and recurring payment checks are excluded.
 
 ## POST /api/v1/expenses
 

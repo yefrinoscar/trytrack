@@ -107,6 +107,37 @@ async function requireImportForUser(id: string, statusGuard?: string) {
   return row
 }
 
+export async function listForApi(args: {
+  userId: string
+  from?: string
+  to?: string
+  category?: string
+  currency?: string
+}) {
+  const db = await getDb()
+  return db
+    .select({
+      id: expenses.id,
+      spentAt: expenses.spentAt,
+      amount: expenses.amount,
+      currency: expenses.currency,
+      category: expenses.category,
+      merchant: expenses.merchant,
+      description: expenses.description,
+    })
+    .from(expenses)
+    .where(
+      and(
+        eq(expenses.userId, args.userId),
+        args.from ? gte(expenses.spentAt, args.from) : undefined,
+        args.to ? lte(expenses.spentAt, args.to) : undefined,
+        args.category ? eq(expenses.category, args.category) : undefined,
+        args.currency ? eq(expenses.currency, args.currency) : undefined,
+      ),
+    )
+    .orderBy(desc(expenses.spentAt), desc(expenses.id))
+}
+
 export async function listByUser(args: { userId: string }) {
   await requireOwnUserId(args.userId)
 

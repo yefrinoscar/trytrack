@@ -1,8 +1,15 @@
+import {
+  assertValid,
+  handleApi,
+  isCalendarDate,
+  requireAccount,
+} from '#/server/api-request'
 import { isPaymentDate, matchingRecurringBills } from '#/lib/recurring-match'
 import { listForApi, setCheckForApi } from '#/server/api/recurringPayments'
 import { createFileRoute } from '@tanstack/react-router'
 import {
   createForUser,
+  listForApi as listExpenses,
   removeByIdForApi,
   removeMatchingForApi,
 } from '#/server/api/expenses'
@@ -48,6 +55,57 @@ type Payload = {
 }
 
 const CURRENCY_PATTERN = /^[A-Za-z]{3}$/
+
+export function handleListExpenses(request: Request) {
+  return handleApi(request, async () => {
+    const params = new URL(request.url).searchParams
+    const read = (key: string) => asTrimmedString(params.get(key))
+    const email = read('email').toLowerCase()
+    const month = read('month')
+    const from = read('from')
+    const to = read('to')
+    const category = read('category')
+    const currency = read('currency').toUpperCase()
+    const fields: Record<string, string> = {}
+    if (!email) fields.email = 'Required.'
+    if (params.has('month') && !isCalendarDate(month + '-01'))
+      fields.month = 'Use YYYY-MM.'
+    if (month && (from || to)) fields.month = 'Use month or a date range.'
+    if (params.has('from') && !isCalendarDate(from))
+      fields.from = 'Use YYYY-MM-DD.'
+    if (params.has('to') && !isCalendarDate(to)) fields.to = 'Use YYYY-MM-DD.'
+    if (from && to && from > to) fields.to = 'Must be on or after from.'
+    if (currency && !CURRENCY_PATTERN.test(currency))
+      fields.currency = 'Use a 3-letter code.'
+    assertValid(fields)
+
+    const user = await requireAccount(email)
+    const expenses = await listExpenses({
+      userId: user.id,
+      from: month ? month + '-01' : from,
+      to: month ? month + '-31' : to,
+      category,
+      currency,
+    })
+    const totals = new Map<string, number>()
+    for (const expense of expenses) {
+      totals.set(
+        expense.currency,
+        (totals.get(expense.currency) ?? 0) + Math.round(expense.amount * 100),
+      )
+    }
+    const response = json({
+      ok: true,
+      count: expenses.length,
+      totals: Object.fromEntries(
+        Array.from(totals, ([code, cents]) => [code, cents / 100]),
+      ),
+      expenses,
+    })
+    response.headers.set('Cache-Control', 'private, no-store')
+    return response
+  })
+}
 
 export async function handleCreateExpense(request: Request) {
   if (request.method === 'OPTIONS') {
@@ -245,6 +303,7 @@ export async function handleDeleteExpense(request: Request) {
 export const Route = createFileRoute('/api/v1/expenses')({
   server: {
     handlers: {
+      GET: ({ request }) => handleListExpenses(request),
       DELETE: ({ request }) => handleDeleteExpense(request),
       OPTIONS: ({ request }) => handleCreateExpense(request),
       POST: ({ request }) => handleCreateExpense(request),
