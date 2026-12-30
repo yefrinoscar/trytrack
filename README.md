@@ -10,6 +10,73 @@ expenses. Runs entirely on Cloudflare Workers with a D1 (SQLite) database.
 
 See [docs/architecture.md](docs/architecture.md) for how the pieces fit together.
 
+## API de gastos para bots
+
+Para consultar o conciliar gastos confirmados, usa **GET /api/v1/expenses**.
+Configura `EXPENSES_API_KEY` en el gestor de secretos del bot y `ACCOUNT_EMAIL`
+con el correo de la cuenta. Usa la misma clave que para POST y DELETE. Envía
+la clave únicamente en el encabezado de autorización y evita registrarla en logs.
+
+### Consultar gastos de diciembre
+
+```bash
+curl --fail-with-body -sS -G 'https://trytrack.yefri.workers.dev/api/v1/expenses' \
+  -H "Authorization: Bearer $EXPENSES_API_KEY" \
+  --data-urlencode "email=$ACCOUNT_EMAIL" \
+  --data-urlencode 'month=2026-12' \
+  --data-urlencode 'category=Other (provisional)'
+```
+
+| Parámetro    | Cómo usarlo                                                             |
+| ------------ | ----------------------------------------------------------------------- |
+| `email`      | Obligatorio. Sin otros filtros devuelve todo el historial de la cuenta. |
+| `month`      | Mes en formato `YYYY-MM`. No se combina con `from` ni `to`.             |
+| `from`, `to` | Fechas inclusivas en formato `YYYY-MM-DD`. Puedes enviar una o ambas.   |
+| `category`   | Coincidencia exacta. Conserva espacios, mayúsculas y paréntesis.        |
+| `currency`   | Código de tres letras, por ejemplo `PEN` o `USD`.                       |
+
+Los filtros se aplican juntos. Para revisar todas las variantes de `Other`,
+omite `category` y agrupa los resultados por su valor exacto. `Other`,
+`Other (provisional)` y `Other provisional` son categorías distintas.
+
+### Interpretar la respuesta
+
+Ejemplo ficticio de una respuesta HTTP 200 en JSON.
+
+```json
+{
+  "ok": true,
+  "count": 1,
+  "totals": { "PEN": 42.5 },
+  "expenses": [
+    {
+      "id": "example-id",
+      "spentAt": "2026-12-10",
+      "amount": 42.5,
+      "currency": "PEN",
+      "category": "Other (provisional)",
+      "merchant": null,
+      "description": "Regalo"
+    }
+  ]
+}
+```
+
+- Lee `expenses` del más reciente al más antiguo. Usa `id` para identificar cada
+  registro. Busca el comercio en `merchant` y `description`, ya que `merchant` puede ser nulo.
+- Usa `count` para verificar la cantidad de registros y `totals` para conciliar
+  por moneda. La API no convierte divisas. Si se solicita un total en soles,
+  indica el tipo de cambio utilizado y redondea el resultado a dos decimales.
+- Si `count` es cero, la respuesta contiene `expenses: []` y `totals: {}`.
+  Los correos pendientes y los pagos registrados solo como recurrentes quedan fuera.
+- Si recibes HTML o un error HTTP, informa que falló la consulta. No lo interpretes
+  como saldo cero ni crees gastos para compensar. Revisa la ruta si recibes HTML,
+  la clave si recibes 401, la cuenta si recibes 404 y `fields` si recibes 422.
+  Un 503 indica que falta configurar la clave en el Worker.
+
+Para otras operaciones, consulta [crear y eliminar gastos](docs/api-expenses.md),
+[pagos recurrentes](docs/api-recurring-payments.md) y [deudas](docs/api-debts.md).
+
 ## Getting started
 
 ```bash
