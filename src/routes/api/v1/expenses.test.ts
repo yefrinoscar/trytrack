@@ -226,3 +226,78 @@ describe('public expense API · delete', () => {
     expect(august[0].description).toBe('C')
   })
 })
+
+describe('GET /api/v1/expenses', () => {
+  async function get(query: string, key = KEY) {
+    const { handleListExpenses } = await import('#/routes/api/v1/expenses')
+    return handleListExpenses(
+      new Request('https://trytrack.test/api/v1/expenses?' + query, {
+        headers: { authorization: 'Bearer ' + key },
+      }),
+    )
+  }
+
+  test('requires authentication and a valid account and period', async () => {
+    expect((await get('', 'wrong')).status).toBe(401)
+    expect((await get('')).status).toBe(422)
+    expect((await get('email=missing@test.local')).status).toBe(404)
+    for (const filter of [
+      'month=2026-13',
+      'from=2026-02-30',
+      'from=2026-12-02&to=2026-12-01',
+      'month=2026-12&from=2026-12-01',
+    ]) {
+      expect((await get('email=api@test.local&' + filter)).status).toBe(422)
+    }
+  })
+
+  test('isolates accounts, dates and exact categories and sums each currency separately', async () => {
+    const { getDb } = await import('#/server/db/client')
+    const { expenses, users } = await import('#/server/db/schema')
+    const db = await getDb()
+    const timestamps = { createdAt: Date.now(), updatedAt: Date.now() }
+    await db.insert(users).values({
+      id: 'second',
+      email: 'second@test.local',
+      name: 'Second',
+      currency: 'PEN',
+      ...timestamps,
+    })
+    const base = {
+      ...timestamps,
+      userId: 'second',
+      category: 'Other (provisional)',
+      currency: 'PEN',
+      amount: 0.1,
+      description: 'Crepier',
+      spentAt: '2026-12-01',
+    }
+    await db.insert(expenses).values([
+      { ...base, id: 'first' },
+      { ...base, id: 'last', spentAt: '2026-12-31', amount: 0.2 },
+      { ...base, id: 'usd', currency: 'USD', amount: 115 },
+      { ...base, id: 'outside', spentAt: '2027-01-01' },
+      { ...base, id: 'different', category: 'Other' },
+      { ...base, id: 'foreign', userId: 'api-user' },
+    ])
+    const query = 'email=second@test.local&category=Other%20(provisional)'
+    const response = await get(query + '&month=2026-12')
+    expect(response.status).toBe(200)
+    expect(response.headers.get('cache-control')).toContain('no-store')
+    expect(await response.json()).toMatchObject({
+      count: 3,
+      totals: { PEN: 0.3, USD: 115 },
+      expenses: [{ id: 'last' }, { id: 'usd' }, { id: 'first' }],
+    })
+    expect(
+      await (
+        await get(query + '&from=2026-12-01&to=2026-12-01&currency=pen')
+      ).json(),
+    ).toMatchObject({ count: 1, expenses: [{ id: 'first' }] })
+    expect(await (await get(query + '&month=2026-11')).json()).toMatchObject({
+      count: 0,
+      totals: {},
+      expenses: [],
+    })
+  })
+})
