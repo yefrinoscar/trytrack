@@ -222,6 +222,7 @@ export function DebtInstallmentPanel({
     activePlan,
     nextInstallmentNumber,
     paidCount,
+    paidAmount,
     remainingInstallments,
     totalDebt,
     totalInstallments,
@@ -239,7 +240,6 @@ export function DebtInstallmentPanel({
     activePlan && canPayNext
       ? Math.min(debt.balance, activePlan.installmentAmount)
       : debt.balance
-  const paidAmount = Math.max(0, totalDebt - debt.balance)
   const progressValue = totalDebt > 0 ? (paidAmount / totalDebt) * 100 : 0
 
   return (

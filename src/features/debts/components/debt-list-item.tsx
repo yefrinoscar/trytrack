@@ -32,8 +32,13 @@ export const DebtListItem = memo(function DebtListItem({
   onPayNext: (debtId: string, expectedInstallmentNumber: number) => void
   onRemove: (debtId: string) => void
 }) {
-  const { nextInstallmentNumber, paidCount, totalInstallments } =
-    getDebtInstallmentState(debt)
+  const {
+    nextInstallmentNumber,
+    paidCount,
+    totalInstallments,
+    paidAmount,
+    totalDebt,
+  } = getDebtInstallmentState(debt)
 
   const isClosed = debt.status === 'closed' || debt.balance <= 0
   const canPayNext = !isClosed && nextInstallmentNumber <= totalInstallments
@@ -98,6 +103,20 @@ export const DebtListItem = memo(function DebtListItem({
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+      </div>
+      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+        <span>
+          Paid{' '}
+          <strong className="font-mono text-foreground">
+            {formatCurrency(paidAmount, debt.currency)}
+          </strong>
+        </span>
+        <span>
+          Total{' '}
+          <strong className="font-mono text-foreground">
+            {formatCurrency(totalDebt, debt.currency)}
+          </strong>
+        </span>
       </div>
       {!revolving && (
         <div className="my-2 flex items-center gap-3 text-xs text-muted-foreground">

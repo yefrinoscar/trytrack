@@ -57,7 +57,13 @@ export function getDebtInstallmentState(debt: Debt) {
     activePlan?.nextInstallmentNumber ?? fallbackPaidCount + 1,
   )
   const planVersion = activePlan?.version ?? debt.currentPlanVersion ?? 1
-  const payments = getUniquePayments(debt)
+  const allPayments = getUniquePayments(debt)
+  const totalDebt =
+    debt.originalBalance && debt.originalBalance > 0
+      ? debt.originalBalance
+      : debt.balance +
+        allPayments.reduce((sum, payment) => sum + payment.amountPaid, 0)
+  const payments = allPayments
     .filter((payment) => payment.planVersion === planVersion)
     .sort(
       (left, right) =>
@@ -69,7 +75,8 @@ export function getDebtInstallmentState(debt: Debt) {
 
   return {
     activePlan,
-    totalDebt: debt.originalBalance ?? debt.balance,
+    totalDebt,
+    paidAmount: Math.max(0, totalDebt - debt.balance),
     totalInstallments,
     paidCount,
     remainingInstallments,
