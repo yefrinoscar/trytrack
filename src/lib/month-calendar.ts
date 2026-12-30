@@ -22,6 +22,8 @@ export type OutflowKind = 'debt' | 'fixed' | 'expense'
 export type CalendarEntry = {
   id: string
   kind: OutflowKind
+  category?: string
+  merchant?: string
   label: string
   amount: number
   currency: string
@@ -170,6 +172,7 @@ export function buildMonthOutflow(
       id: `fixed-${payment.id}`,
       kind: 'fixed' as const,
       label: payment.name,
+      category: payment.category,
     }
     const matched = matches.get(payment.id)?.expense
     const check = checks.get(payment.id)
@@ -178,6 +181,7 @@ export function buildMonthOutflow(
       claimed.add(matched.id)
       add({
         ...base,
+        merchant: matched.merchant,
         amount: matched.amount,
         currency: matched.currency,
         day: dayOf(matched.spentAt),
@@ -207,6 +211,8 @@ export function buildMonthOutflow(
       add({
         id: `expense-${expense.id}`,
         kind: 'expense',
+        category: expense.category,
+        merchant: expense.merchant,
         label: parseExpenseDescription(expense.description).title,
         amount: expense.amount,
         currency: expense.currency,

@@ -1,11 +1,15 @@
 import { parseExpenseDescription } from '@/lib/expense-description'
 import { dateKey } from '@/lib/month-forecast'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import {
   CheckCircle2,
+  Cloud,
+  Music,
+  Wifi,
+  Plus,
+  Repeat2,
   Circle,
   CircleSlash,
-  Repeat2,
   MoreVertical,
   Pencil,
   Play,
@@ -26,9 +30,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { ColumnHeaderButton } from './column-header'
-import { SectionPanel } from './section-panel'
-import { formatTotals } from '@/lib/month-format'
+import { categoryColorVar } from '@/lib/category-colors'
+import { formatTotals, formatMonth } from '@/lib/month-format'
 import { RecurringPaymentEditor } from './recurring-payment-form'
 import { AnimatedCurrencyValue } from '@/features/finance/shared'
 import type { FinanceActions } from '@/features/finance/shared'
@@ -135,238 +138,266 @@ export function RecurringPaymentsColumn({
               : paid
                 ? 'Paid'
                 : 'Still due'
-      return { payment, date, group, day }
+      const match = detectedMatches.get(payment.id)?.expense
+      const amount =
+        match?.amount ?? (paidAmounts.get(payment.id) || payment.amount)
+      const currency = match?.currency ?? payment.currency
+      return { payment, date, group, day, amount, currency }
     })
     .sort(
       (a, b) =>
         a.day - b.day || a.payment.startDate.localeCompare(b.payment.startDate),
     )
-  const sections = [
-    'Still due',
-    'Paid',
-    'Not this month',
-    'Paused',
-    'Cancelled',
-  ].map((title) => {
-    const items = rows.filter((row) => row.group === title)
-    const total = formatTotals(
-      sumByCurrency(
-        items.map(({ payment }) => ({
-          amount: paidAmounts.get(payment.id) ?? payment.amount,
-          currency: payment.currency.toUpperCase(),
-        })),
-      ),
-      // A zero reads in the currency of the payments, not the default one.
-      recurringPayments.at(0)?.currency ?? defaultCurrency,
-    )
-    return { title, items, total }
-  })
-  const month = new Date(currentMonth + '-01T00:00:00').toLocaleString('en', {
-    month: 'short',
-  })
+  const shortMonth = formatMonth(currentMonth).slice(0, 3)
+  const [annual, setAnnual] = useState(false)
+  const scheduled = rows.filter(
+    (row) => row.group === 'Paid' || row.group === 'Still due',
+  )
+  const inactive = rows.filter(
+    (row) => row.group !== 'Paid' && row.group !== 'Still due',
+  )
+  const [showInactive, setShowInactive] = useState(false)
+  const total = formatTotals(
+    sumByCurrency(
+      scheduled.map(({ amount, currency }) => ({
+        amount: amount * (annual ? 12 : 1),
+        currency: currency.toUpperCase(),
+      })),
+    ),
+    defaultCurrency,
+  )
   return (
-    <SectionPanel
-      title="Recurring payments"
-      tone="fixed"
-      icon={Repeat2}
-      className="[&_header_p]:whitespace-normal"
-      summary={
-        <>
-          Paid {sections[1].total} · {isPast ? 'Not marked paid' : 'Still due'}{' '}
-          {sections[0].total}
-        </>
-      }
-      action={
-        <ColumnHeaderButton onClick={openCreateForm}>Add</ColumnHeaderButton>
-      }
-      bodyClassName="px-4"
+    <section
+      aria-label="Recurring payments"
+      className="border-border border-t pt-4"
     >
+      <header className="flex flex-wrap items-center justify-between gap-2 pb-3">
+        <div className="flex items-center gap-1">
+          <h2 className="text-lg font-medium">Recurring payments</h2>
+          <button
+            type="button"
+            className="hover:bg-hover rounded p-1"
+            aria-label="Add recurring payment"
+            onClick={openCreateForm}
+          >
+            <Plus className="size-4" />
+          </button>
+        </div>
+        <div className="flex gap-4">
+          {['Month', 'Year'].map((label, i) => (
+            <button
+              key={label}
+              type="button"
+              className={
+                annual === Boolean(i)
+                  ? 'border-b-2 border-foreground py-1 text-sm'
+                  : 'text-muted-foreground border-b-2 border-transparent py-1 text-sm hover:text-foreground'
+              }
+              aria-pressed={annual === Boolean(i)}
+              onClick={() => setAnnual(Boolean(i))}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </header>
+      <div className="mb-1 flex items-center justify-between gap-2 rounded-sm bg-[color-mix(in_srgb,var(--foreground)_8%,var(--background))] px-2.5 py-2 text-xs">
+        <span>{annual ? 'Annualized cost · month × 12' : 'Monthly cost'}</span>
+        <span className="text-right font-mono">{total}</span>
+      </div>
       {rows.length ? (
         <div>
-          {sections
-            .filter((section) => section.items.length)
-            .map((section) => (
-              <section key={section.title}>
-                <h3 className="flex justify-between gap-2 py-2 text-xs font-medium text-muted-foreground">
-                  {isPast && section.title === 'Still due'
-                    ? 'Not marked paid'
-                    : section.title}
-                  {section.title !== 'Paused' &&
-                    section.title !== 'Cancelled' && (
-                      <span className="font-mono text-right">
-                        {section.total}
-                      </span>
-                    )}
-                </h3>
-                <div className="column-rows">
-                  {section.items.map(({ payment, date, day }) => {
-                    const isPaused = payment.status === 'paused'
-                    const isCancelled = payment.status === 'cancelled'
-                    const manualPaid = paidAmounts.has(payment.id)
-                    const detected = detectedMatches.get(payment.id) ?? null
-                    const isPaid = manualPaid || Boolean(detected)
-                    const isMatchOnly = Boolean(detected)
-                    const paidHint =
-                      manualPaid && !detected
-                        ? `Marked paid for ${currentMonth}`
-                        : detected
-                          ? `Paid · matched "${parseExpenseDescription(detected.expense.description).title}" on ${detected.expense.spentAt}`
-                          : `Mark ${currentMonth} as paid`
-                    const rowClassName = isCancelled
-                      ? 'opacity-55 hover:opacity-80'
-                      : isPaused
-                        ? 'opacity-75 hover:opacity-100'
-                        : ''
-                    const isLate =
-                      !isPast && section.title === 'Still due' && date < today
-                    return (
-                      <div
-                        key={payment.id}
-                        className={`column-row py-0! ${rowClassName}`}
+          {inactive.length > 0 && (
+            <button
+              type="button"
+              className="float-right text-xs text-muted-foreground py-2 underline underline-offset-2"
+              onClick={() => setShowInactive(!showInactive)}
+            >
+              {showInactive ? 'Hide' : 'Show'} inactive ({inactive.length})
+            </button>
+          )}
+          <div className="clear-both">
+            {(showInactive ? [...scheduled, ...inactive] : scheduled).map(
+              ({ payment, date, amount, currency, group }) => {
+                const scheduledHere = group === 'Still due' || group === 'Paid'
+                const Icon = /internet|wifi|fiber/i.test(payment.name)
+                  ? Wifi
+                  : /cloud|storage/i.test(payment.name)
+                    ? Cloud
+                    : /music|spotify/i.test(payment.name)
+                      ? Music
+                      : Repeat2
+                const isPaused = payment.status === 'paused'
+                const isCancelled = payment.status === 'cancelled'
+                const manualPaid = paidAmounts.has(payment.id)
+                const detected = detectedMatches.get(payment.id) ?? null
+                const isPaid = manualPaid || Boolean(detected)
+                const isMatchOnly = Boolean(detected)
+                const paidHint =
+                  manualPaid && !detected
+                    ? `Marked paid for ${currentMonth}`
+                    : detected
+                      ? `Paid · matched "${parseExpenseDescription(detected.expense.description).title}" on ${detected.expense.spentAt}`
+                      : `Mark ${currentMonth} as paid`
+                const rowClassName = isCancelled
+                  ? 'opacity-55 hover:opacity-80'
+                  : isPaused
+                    ? 'opacity-75 hover:opacity-100'
+                    : ''
+                const isLate = !isPast && group === 'Still due' && date < today
+                return (
+                  <div
+                    key={payment.id}
+                    className={`hover:bg-hover rounded-sm ${rowClassName}`}
+                  >
+                    <div className="flex min-h-10 items-center gap-1 sm:gap-2">
+                      <button
+                        type="button"
+                        className="flex min-h-10 min-w-0 flex-1 items-center gap-2 text-left"
+                        onClick={() => openEditForm(payment.id)}
+                        title={payment.category + ' · ' + date + ' · ' + group}
                       >
-                        <div className="flex min-h-10 items-center gap-1 sm:gap-2">
-                          <button
-                            type="button"
-                            className="flex min-h-10 min-w-0 flex-1 items-center gap-2 text-left"
-                            onClick={() => openEditForm(payment.id)}
-                            title={payment.category}
+                        <span
+                          className="grid size-6 shrink-0 place-items-center rounded-md text-background"
+                          style={{
+                            backgroundColor: `var(${categoryColorVar(payment.category)})`,
+                          }}
+                        >
+                          <Icon className="size-4" />
+                        </span>
+                        <span className="min-w-0 truncate text-sm">
+                          {payment.name}
+                          {!scheduledHere ? ' · ' + group : ''}
+                        </span>
+                        <span className="min-w-1 flex-1 border-b border-dotted border-border-strong" />
+                        {scheduledHere && !annual && (
+                          <time
+                            dateTime={date}
+                            className="shrink-0 text-xs text-muted-foreground"
                           >
-                            <time
-                              dateTime={date}
-                              className="w-11 shrink-0 text-xs text-kind-fixed"
-                            >
-                              {month} {day}
-                            </time>
-                            <span className="column-row-title min-w-0 truncate">
-                              {payment.name}
-                            </span>
-                            {isLate && (
-                              <span className="text-danger text-xs">Late</span>
-                            )}
-                            <AnimatedCurrencyValue
-                              className={`ml-auto column-row-amount ${
-                                isCancelled || isPaid
-                                  ? 'text-muted-foreground'
-                                  : ''
-                              }`}
-                              currency={payment.currency}
-                              value={
-                                paidAmounts.get(payment.id) ?? payment.amount
-                              }
-                            />
-                          </button>
-                          {!isCancelled ? (
-                            <button
-                              type="button"
-                              aria-pressed={isPaid}
-                              aria-disabled={isMatchOnly || undefined}
-                              aria-label={payment.name + ' · ' + paidHint}
-                              title={
-                                manualPaid && !detected
-                                  ? `${paidHint} · click to undo`
-                                  : paidHint
-                              }
-                              className={`flex size-10 lg:size-7 shrink-0 items-center justify-center rounded-full transition-colors ${
-                                isMatchOnly
-                                  ? 'text-success cursor-default'
-                                  : isPaid
-                                    ? 'text-success hover:bg-success/15'
-                                    : 'text-foreground-faint hover:bg-muted hover:text-foreground'
-                              }`}
+                            {shortMonth} {Number(date.slice(8))}
+                          </time>
+                        )}
+                        {isLate && (
+                          <span className="text-danger text-xs">Late</span>
+                        )}
+                        <AnimatedCurrencyValue
+                          className={`ml-auto column-row-amount ${
+                            isCancelled || isPaid ? 'text-muted-foreground' : ''
+                          }`}
+                          currency={currency}
+                          value={annual && scheduledHere ? amount * 12 : amount}
+                        />
+                      </button>
+                      {scheduledHere && !annual ? (
+                        <button
+                          type="button"
+                          aria-pressed={isPaid}
+                          aria-disabled={isMatchOnly || undefined}
+                          aria-label={payment.name + ' · ' + paidHint}
+                          title={
+                            manualPaid && !detected
+                              ? `${paidHint} · click to undo`
+                              : paidHint
+                          }
+                          className={`flex size-10 lg:size-7 shrink-0 items-center justify-center rounded-full transition-colors ${
+                            isMatchOnly
+                              ? 'text-success cursor-default'
+                              : isPaid
+                                ? 'text-success hover:bg-success/15'
+                                : 'text-foreground-faint hover:bg-muted hover:text-foreground'
+                          }`}
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            if (isMatchOnly) {
+                              return
+                            }
+                            void actions.setRecurringPaymentCheck({
+                              id: payment.id,
+                              month: currentMonth,
+                              paid: !isPaid,
+                            })
+                          }}
+                          onPointerDown={(event) => event.stopPropagation()}
+                        >
+                          {isPaid ? (
+                            <CheckCircle2 className="h-4 w-4" />
+                          ) : (
+                            <Circle className="h-4 w-4" />
+                          )}
+                        </button>
+                      ) : null}
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            className="column-row-icon size-10 lg:size-7"
+                            size="icon"
+                            variant="ghost"
+                            aria-label={`Actions for ${payment.name}`}
+                            onClick={(event) => event.stopPropagation()}
+                            onPointerDown={(event) => event.stopPropagation()}
+                          >
+                            <MoreVertical className="h-3.5 w-3.5" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent
+                          align="end"
+                          onClick={(event) => event.stopPropagation()}
+                        >
+                          <DropdownMenuItem
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              openEditForm(payment.id)
+                            }}
+                          >
+                            <Pencil className="h-4 w-4" />
+                            Edit
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            className="text-danger"
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              cancelPayment(payment.id)
+                            }}
+                            disabled={isCancelled}
+                          >
+                            <CircleSlash className="h-4 w-4" />
+                            Cancel recurring payment
+                          </DropdownMenuItem>
+                          {isPaused || isCancelled ? (
+                            <DropdownMenuItem
                               onClick={(event) => {
                                 event.stopPropagation()
-                                if (isMatchOnly) {
-                                  return
-                                }
-                                void actions.setRecurringPaymentCheck({
-                                  id: payment.id,
-                                  month: currentMonth,
-                                  paid: !isPaid,
-                                })
+                                reactivatePayment(payment.id)
                               }}
-                              onPointerDown={(event) => event.stopPropagation()}
                             >
-                              {isPaid ? (
-                                <CheckCircle2 className="h-4 w-4" />
-                              ) : (
-                                <Circle className="h-4 w-4" />
-                              )}
-                            </button>
+                              <Play className="h-4 w-4" />
+                              {isCancelled ? 'Reactivate' : 'Set active'}
+                            </DropdownMenuItem>
                           ) : null}
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button
-                                className="column-row-icon size-10 lg:size-7"
-                                size="icon"
-                                variant="ghost"
-                                aria-label={`Actions for ${payment.name}`}
-                                onClick={(event) => event.stopPropagation()}
-                                onPointerDown={(event) =>
-                                  event.stopPropagation()
-                                }
-                              >
-                                <MoreVertical className="h-3.5 w-3.5" />
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent
-                              align="end"
-                              onClick={(event) => event.stopPropagation()}
-                            >
-                              <DropdownMenuItem
-                                onClick={(event) => {
-                                  event.stopPropagation()
-                                  openEditForm(payment.id)
-                                }}
-                              >
-                                <Pencil className="h-4 w-4" />
-                                Edit
-                              </DropdownMenuItem>
+                          {isCancelled ? (
+                            <>
+                              <DropdownMenuSeparator />
                               <DropdownMenuItem
                                 className="text-danger"
                                 onClick={(event) => {
                                   event.stopPropagation()
-                                  cancelPayment(payment.id)
+                                  removePayment(payment.id)
                                 }}
-                                disabled={isCancelled}
                               >
-                                <CircleSlash className="h-4 w-4" />
-                                Cancel recurring payment
+                                <Trash2 className="h-4 w-4" />
+                                Delete recurring payment
                               </DropdownMenuItem>
-                              {isPaused || isCancelled ? (
-                                <DropdownMenuItem
-                                  onClick={(event) => {
-                                    event.stopPropagation()
-                                    reactivatePayment(payment.id)
-                                  }}
-                                >
-                                  <Play className="h-4 w-4" />
-                                  {isCancelled ? 'Reactivate' : 'Set active'}
-                                </DropdownMenuItem>
-                              ) : null}
-                              {isCancelled ? (
-                                <>
-                                  <DropdownMenuSeparator />
-                                  <DropdownMenuItem
-                                    className="text-danger"
-                                    onClick={(event) => {
-                                      event.stopPropagation()
-                                      removePayment(payment.id)
-                                    }}
-                                  >
-                                    <Trash2 className="h-4 w-4" />
-                                    Delete recurring payment
-                                  </DropdownMenuItem>
-                                </>
-                              ) : null}
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </div>
-                      </div>
-                    )
-                  })}
-                </div>
-              </section>
-            ))}
+                            </>
+                          ) : null}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+                  </div>
+                )
+              },
+            )}
+          </div>
         </div>
       ) : (
         <p className="column-empty">
@@ -422,6 +453,6 @@ export function RecurringPaymentsColumn({
           />
         </DialogContent>
       </Dialog>
-    </SectionPanel>
+    </section>
   )
 }

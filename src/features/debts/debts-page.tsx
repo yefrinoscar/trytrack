@@ -13,6 +13,7 @@ import {
 import { buildMonthLine } from '@/lib/month-line'
 import { cn } from '@/lib/utils'
 import { IncomeDialog } from './components/income-dialog'
+import { SpendingReport } from './components/spending-report'
 import { MonthLinePanel } from './components/month-line-panel'
 import { DebtsListColumn } from './components/debts-list-column'
 import { DailyExpensesColumn } from './components/daily-expenses-column'
@@ -167,16 +168,24 @@ function DebtsView({
 
             <div className="contents lg:order-2 lg:grid lg:min-w-0 lg:gap-4">
               <div className="order-1 min-w-0">
-                <MonthLinePanel
-                  forecast={forecast}
-                  line={line}
-                  monthKey={shownMonth}
-                  selectedKey={selectedDay}
-                  todayKey={today}
-                  unmarked={month.entries.length - counted.entries.length}
-                  onEditIncome={() => setIncomeOpen(true)}
-                  onSelect={setSelectedDay}
-                />
+                <SpendingReport
+                  key={shownMonth}
+                  month={counted}
+                  currency={forecast.currency}
+                  rate={data.settings.usdPenRate}
+                  onLeaveForecast={() => setSelectedDay(null)}
+                >
+                  <MonthLinePanel
+                    forecast={forecast}
+                    line={line}
+                    monthKey={shownMonth}
+                    selectedKey={selectedDay}
+                    todayKey={today}
+                    unmarked={month.entries.length - counted.entries.length}
+                    onEditIncome={() => setIncomeOpen(true)}
+                    onSelect={setSelectedDay}
+                  />
+                </SpendingReport>
               </div>
               <div className="order-3 min-w-0">
                 <RecurringPaymentsColumn

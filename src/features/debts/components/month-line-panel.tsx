@@ -45,7 +45,7 @@ export function MonthLinePanel({
 
   return (
     <SectionPanel
-      title={current ? 'Month estimate' : 'How the month went'}
+      title={monthName + ' forecast'}
       icon={ChartLine}
       tone="neutral"
       bodyClassName="@container grid gap-4 p-4"
@@ -143,7 +143,11 @@ function MonthStats({
   const hasIncome = forecast.arrivals.length > 0
   const past = line.filter((point) => !point.estimated)
   const cameIn = past.reduce((sum, point) => sum + incomeOf(point), 0)
-  const wentOut = cameIn - (past.at(-1)?.value ?? 0)
+  // The final point also reserves outstanding payments on the last day.
+  const wentOut =
+    current && past.length === line.length
+      ? forecast.spent + forecast.paid
+      : cameIn - (past.at(-1)?.value ?? 0)
   const due = forecast.due + forecast.late
   const left = line.at(-1)!.value
   const end = date(line.length)
@@ -206,7 +210,12 @@ function DayStats({
     ((converted || point.estimated) && amount ? '≈ ' : '') +
     formatCurrency(amount, currency)
   const income = incomeOf(point)
-  const payments = point.payments.map((payment) => payment.label)
+  const projected =
+    point.estimated ||
+    point.payments.some((payment) => payment.status === 'due')
+  const payments = point.payments.map((payment) =>
+    payment.status === 'due' ? payment.label + ' (due)' : payment.label,
+  )
 
   return (
     <>
@@ -217,7 +226,7 @@ function DayStats({
         {point.income.map((arrival) => arrival.label).join(', ')}
       </Stat>
       <Stat
-        label={point.estimated ? 'Estimated out' : 'Went out'}
+        label={projected ? 'Estimated out' : 'Went out'}
         // Rounded, since it is the difference of two rounded sums.
         value={money(
           Math.round((previousValue + income - point.value) * 100) / 100,
@@ -229,7 +238,7 @@ function DayStats({
       </Stat>
       <Stat
         className="@max-md:col-span-2"
-        label={`Month through ${date}`}
+        label={projected ? `Estimate through ${date}` : `Month through ${date}`}
         value={money(point.value)}
       />
     </>
