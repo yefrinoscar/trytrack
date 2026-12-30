@@ -7,7 +7,7 @@ import type {
   RecurringPayment,
   RecurringPaymentCheck,
 } from './finance'
-import { detectRecurringMatches } from './recurring-match'
+import { detectRecurringMatches, findRecurringMatch } from './recurring-match'
 
 /**
  * One month of money leaving the account, day by day: debt installments, fixed
@@ -155,7 +155,10 @@ export function buildMonthOutflow(
   const claimed = new Set<string>()
 
   for (const payment of recurringPayments) {
-    if (payment.status !== 'active') {
+    const check = checks.get(payment.id)
+    // A cancelled schedule stops future charges, but its paid months still count.
+    const archived = payment.status === 'cancelled' && !!check
+    if (payment.status !== 'active' && !archived) {
       continue
     }
 
@@ -174,8 +177,9 @@ export function buildMonthOutflow(
       label: payment.name,
       category: payment.category,
     }
-    const matched = matches.get(payment.id)?.expense
-    const check = checks.get(payment.id)
+    const matched = archived
+      ? findRecurringMatch(payment, expenses, monthKey, usdPenRate)?.expense
+      : matches.get(payment.id)?.expense
 
     if (matched && !claimed.has(matched.id)) {
       claimed.add(matched.id)

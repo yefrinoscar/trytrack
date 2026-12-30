@@ -285,3 +285,33 @@ describe('December spending report', () => {
     })
   })
 })
+
+test('cancelling keeps paid months without duplicating imported charges or scheduling new ones', () => {
+  const recurringPayments = [fixed({ status: 'cancelled' })]
+  const recurringPaymentChecks = [
+    {
+      id: 'c1',
+      recurringPaymentId: 'r1',
+      month: '2026-12',
+      amount: 44.9,
+      paidAt: '2026-12-08',
+    },
+  ]
+  const history = { recurringPayments, recurringPaymentChecks }
+  expect(build(history).entries).toMatchObject([
+    { status: 'out', amount: 44.9, day: 8 },
+  ])
+  expect(
+    build({
+      ...history,
+      expenses: [
+        expense({
+          description: 'NETFLIX.COM',
+          amount: 44.9,
+          spentAt: '2026-12-09',
+        }),
+      ],
+    }).entries,
+  ).toMatchObject([{ status: 'out', amount: 44.9, day: 9 }])
+  expect(build(history, new Date(2027, 0, 10)).entries).toHaveLength(0)
+})
