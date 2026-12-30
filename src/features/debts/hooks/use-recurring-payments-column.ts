@@ -130,7 +130,7 @@ export function useRecurringPaymentsColumn({
 
   const cancelPayment = useCallback(
     (id: string) => {
-      void actions.updateRecurringPayment({
+      return actions.updateRecurringPayment({
         id,
         value: { status: 'cancelled' },
       })
