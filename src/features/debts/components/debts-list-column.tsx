@@ -1,5 +1,5 @@
 import { useSyncExternalStore, useRef } from 'react'
-import { ChevronRight, Landmark } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
 import {
   Sheet,
   SheetTrigger,
@@ -19,7 +19,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import type { FinanceActions } from '@/features/finance/shared'
-import { getDebtPlannedPayment } from '@/lib/finance'
+import { getDebtInstallmentState } from '../utils/debt-installments'
 import type { Debt } from '@/lib/finance'
 
 import { useDebtsListColumn } from '../hooks/use-debts-list-column'
@@ -103,74 +103,85 @@ export function DebtsListColumn({
       ...(isPast ? paid.map((row) => row.currency) : []),
     ]),
   ]
+  const next = active[0]
+  const plan = next && getDebtInstallmentState(next)
   return (
     <Sheet>
       <SheetTrigger asChild>
         <button
           type="button"
-          className="bg-card border-border hover:bg-hover flex w-full min-w-0 flex-wrap items-center gap-3 rounded-md border px-4 py-3 text-left"
+          className="border-border hover:bg-hover block w-full border-t pt-4 text-left"
         >
-          <span className="flex items-center gap-2 text-sm font-medium">
-            <Landmark className="size-4 text-kind-debt" />
-            Debts
+          <span className="flex items-center justify-between">
+            <span className="text-lg font-medium">Debts</span>
+            <span className="text-muted-foreground flex items-center gap-1 text-xs">
+              {active.length} active <ChevronRight className="size-4" />
+            </span>
           </span>
-          <span className="flex min-w-0 flex-1 basis-64 flex-col gap-2 text-xs">
-            {currencies.length
-              ? currencies.map((currency) => {
-                  const group = active.filter(
-                    (d) => d.currency.toUpperCase() === currency,
-                  )
-                  const next = group.at(0)
-                  return (
-                    <span
-                      key={currency}
-                      className="flex flex-wrap justify-between gap-2 text-muted-foreground"
-                    >
-                      <span>
-                        {isPast ? 'Remaining today' : 'Remaining'}
-                        <strong className="block font-mono text-foreground">
-                          {formatCurrency(
-                            group.reduce((sum, d) => sum + d.balance, 0),
-                            currency,
-                          )}
-                        </strong>
-                      </span>
-                      <span>
-                        {isPast
-                          ? `Paid in ${formatMonth(monthKey).split(' ')[0]}`
-                          : 'Per month'}
-                        <strong className="block font-mono text-foreground">
-                          {formatCurrency(
-                            isPast
-                              ? (paid.find((row) => row.currency === currency)
-                                  ?.amount ?? 0)
-                              : group.reduce(
-                                  (sum, d) => sum + getDebtPlannedPayment(d),
-                                  0,
-                                ),
-                            currency,
-                          )}
-                        </strong>
-                      </span>
-                      {next ? (
-                        <span>
-                          Next · {formatDay(next.dueDate)}{' '}
-                          {next.dueDate < dateKey(new Date()) && (
-                            <strong className="text-danger">Late</strong>
-                          )}
-                          <strong className="block font-mono text-foreground">
-                            {formatCurrency(nextDebtAmount(next), currency)}
-                          </strong>
-                        </span>
-                      ) : null}
+          {next && plan ? (
+            <>
+              <span className="mt-2 flex items-center justify-between gap-3 text-sm">
+                <span className="truncate">{next.name}</span>
+                <span className="font-mono">
+                  {formatCurrency(nextDebtAmount(next), next.currency)}
+                </span>
+              </span>
+              <span className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
+                {next.paymentMode !== 'revolving' && (
+                  <span className="rounded-[4px] bg-kind-debt px-1.5 py-0.5 text-background">
+                    Installment {plan.nextInstallmentNumber} of{' '}
+                    {plan.totalInstallments}
+                  </span>
+                )}
+                <span
+                  className={
+                    next.dueDate < dateKey(new Date()) ? 'text-danger' : ''
+                  }
+                >
+                  {formatDay(next.dueDate)}
+                  {next.dueDate < dateKey(new Date()) ? ' · Late' : ''}
+                </span>
+              </span>
+              {next.paymentMode !== 'revolving' && (
+                <span
+                  className="mt-3 flex h-1.5 gap-0.5"
+                  role="progressbar"
+                  aria-label="Installments paid"
+                  aria-valuenow={plan.paidCount}
+                  aria-valuemin={0}
+                  aria-valuemax={plan.totalInstallments}
+                >
+                  {plan.totalInstallments <= 48 ? (
+                    Array.from({ length: plan.totalInstallments }, (_, i) => (
+                      <span
+                        key={i}
+                        className={
+                          i < plan.paidCount
+                            ? 'flex-1 bg-kind-debt rounded-xs'
+                            : 'flex-1 bg-border-strong rounded-xs'
+                        }
+                      />
+                    ))
+                  ) : (
+                    <span className="w-full bg-border-strong">
+                      <span
+                        className="block h-full bg-kind-debt"
+                        style={{
+                          width:
+                            (100 * plan.paidCount) / plan.totalInstallments +
+                            '%',
+                        }}
+                      />
                     </span>
-                  )
-                })
-              : debts.length
-                ? 'All debts closed'
-                : 'No debts'}
-          </span>
-          <ChevronRight className="size-4" />
+                  )}
+                </span>
+              )}
+            </>
+          ) : (
+            <span className="block py-2 text-sm text-muted-foreground">
+              {debts.length ? 'All debts closed' : 'Add a debt'}
+            </span>
+          )}
         </button>
       </SheetTrigger>
       <SheetContent
@@ -193,6 +204,26 @@ export function DebtsListColumn({
             Add debt
           </ColumnHeaderButton>
         </div>
+        {currencies.map((currency) => (
+          <div key={currency} className="flex justify-between gap-2 text-xs">
+            <span>
+              Remaining ·{' '}
+              {formatCurrency(
+                active
+                  .filter((d) => d.currency.toUpperCase() === currency)
+                  .reduce((n, d) => n + d.balance, 0),
+                currency,
+              )}
+            </span>
+            <span>
+              Paid in {formatMonth(monthKey).split(' ')[0]} ·{' '}
+              {formatCurrency(
+                paid.find((p) => p.currency === currency)?.amount ?? 0,
+                currency,
+              )}
+            </span>
+          </div>
+        ))}
         {paymentActionError && !editingDebt && (
           <p role="alert" className="text-danger text-sm">
             {paymentActionError}

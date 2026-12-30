@@ -1,3 +1,4 @@
+import { spendingReport } from './spending-report'
 import { describe, expect, test } from 'vite-plus/test'
 import { buildMonthOutflow, sumByCurrency } from '#/lib/month-calendar'
 import type {
@@ -219,4 +220,68 @@ test('sumByCurrency never adds S/ to $', () => {
     { currency: 'USD', amount: 100 },
     { currency: 'PEN', amount: 0.3 },
   ])
+})
+
+describe('December spending report', () => {
+  test('counts a matched payment once and excludes unpaid, future and unconfirmed charges', () => {
+    const month = build({
+      recurringPayments: [fixed()],
+      debts: [debt()],
+      emailExpenseImports: [imported()],
+      expenses: [
+        expense({
+          description: 'NETFLIX.COM',
+          amount: 44.9,
+          spentAt: '2026-12-09',
+        }),
+        expense({ id: 'e2', amount: 10, currency: 'USD', merchant: 'Cafe' }),
+        expense({ id: 'e3', spentAt: '2026-12-31' }),
+        expense({ id: 'e4', spentAt: '2026-11-30' }),
+      ],
+    })
+    const report = spendingReport(month, 'PEN', 3.38, 'Type')
+    expect(report).toMatchObject({
+      total: 78.7,
+      count: 2,
+      peak: [9, 44.9],
+      converted: true,
+      groups: [
+        { label: 'Recurring payments', amount: 44.9 },
+        { label: 'Everyday expenses', amount: 33.8 },
+      ],
+    })
+    expect(
+      spendingReport(month, 'PEN', 3.38, 'Category').groups.map((g) => g.label),
+    ).toEqual(['Subscription', 'Food'])
+    expect(spendingReport(month, 'PEN', 3.38, 'Merchant').groups[1].label).toBe(
+      'Cafe',
+    )
+  })
+  test('groups a paid installment with same-day spending and flags missing exchange rates', () => {
+    const month = build({
+      debts: [
+        debt({
+          installmentPayments: [
+            {
+              id: 'p1',
+              planVersion: 1,
+              installmentNumber: 1,
+              amountPaid: 100,
+              paidAt: '2026-12-19',
+              createdAt,
+            },
+          ],
+        }),
+      ],
+      expenses: [expense(), expense({ id: 'e2', currency: 'USD' })],
+    })
+    const report = spendingReport(month, 'PEN', 0, 'Day')
+    expect(report).toMatchObject({
+      total: 186,
+      count: 2,
+      peak: [19, 186],
+      groups: [{ amount: 186 }],
+      excluded: [{ currency: 'USD' }],
+    })
+  })
 })
